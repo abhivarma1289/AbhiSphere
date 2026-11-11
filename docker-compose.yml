@@ -1,0 +1,13 @@
+# Local development services. Start with:  docker compose up -d
+# (or VS Code → Run Task → "Dev: Mongo")
+services:
+  mongo:
+    image: mongo:7
+    container_name: abhisphere-mongo
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo-data:/data/db # data survives container restarts
+
+volumes:
+  mongo-data:

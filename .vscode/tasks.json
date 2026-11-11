@@ -1,0 +1,75 @@
+{
+  // Run with: Cmd+Shift+P → "Tasks: Run Task" → pick one.
+  // "Dev: All" is the default build task → just press Cmd+Shift+B.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Dev: All",
+      "detail": "Mongo + API + Web together",
+      "dependsOn": ["Dev: Mongo", "Dev: API", "Dev: Web"],
+      "dependsOrder": "sequence",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Dev: Mongo",
+      "detail": "Start local MongoDB in Docker (needs Docker Desktop running)",
+      "type": "shell",
+      "command": "docker compose up -d mongo",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "silent", "panel": "shared", "group": "dev" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Dev: API",
+      "detail": "NestJS in watch mode → http://localhost:8080 (docs: /docs)",
+      "type": "shell",
+      "command": "npm run start:dev",
+      "options": { "cwd": "${workspaceFolder}/apps/api" },
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "base": "$tsc-watch",
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "Starting compilation",
+          "endsPattern": "(Found \\d+ errors?)|(Nest application successfully started)"
+        }
+      }
+    },
+    {
+      "label": "Dev: Web",
+      "detail": "Vite dev server → http://localhost:5173",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/apps/web" },
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^x^" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "VITE v",
+          "endsPattern": "Local:"
+        }
+      }
+    },
+    {
+      "label": "Stop: Mongo",
+      "detail": "Stop the local MongoDB container (data is kept)",
+      "type": "shell",
+      "command": "docker compose stop mongo",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test: API",
+      "type": "shell",
+      "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}/apps/api" },
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

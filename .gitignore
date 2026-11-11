@@ -1,6 +1,12 @@
 node_modules
-.env
-.env.*
 dist
 .build
-.vscode
+
+# Secrets — but keep the templates
+.env
+.env.*
+!.env.example
+
+# Editor: ignore personal settings, share project tasks
+.vscode/*
+!.vscode/tasks.json
