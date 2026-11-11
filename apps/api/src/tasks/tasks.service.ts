@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, FilterQuery } from 'mongoose';
-import { Task, TaskDocument, TaskStatus } from './schemas/task.schema';
+import { Task, TaskDocument } from './schemas/task.schema';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
+import { ListTasksQueryDto } from './dto/list-tasks-query.dto';
 
 @Injectable()
 export class TasksService {
@@ -22,15 +23,13 @@ export class TasksService {
     return doc;
   }
 
-  async findAll(
-    userId: string,
-    query: { status?: TaskStatus; page?: number; limit?: number },
-  ) {
+  async findAll(userId: string, query: ListTasksQueryDto) {
     const filter: FilterQuery<TaskDocument> = { userId };
     if (query.status) filter.status = query.status;
 
-    const page = Math.max(1, Number(query.page ?? 1));
-    const limit = Math.min(100, Math.max(1, Number(query.limit ?? 20)));
+    // Already validated + converted to numbers by ListTasksQueryDto.
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
 
     const [items, total] = await Promise.all([
@@ -52,8 +51,16 @@ export class TasksService {
   }
 
   async update(userId: string, id: string, dto: UpdateTaskDto) {
-    const update: any = { ...dto };
-    if (dto.dueDate) update.dueDate = new Date(dto.dueDate);
+    // Copy ONLY the fields a user may change — never spread client input into a DB write.
+    // Even if validation were misconfigured, userId/createdAt/_id can't be touched here.
+    const update: Partial<
+      Pick<Task, 'title' | 'description' | 'dueDate' | 'priority' | 'status'>
+    > = {};
+    if (dto.title !== undefined) update.title = dto.title;
+    if (dto.description !== undefined) update.description = dto.description;
+    if (dto.dueDate !== undefined) update.dueDate = new Date(dto.dueDate);
+    if (dto.priority !== undefined) update.priority = dto.priority;
+    if (dto.status !== undefined) update.status = dto.status;
 
     const doc = await this.taskModel
       .findOneAndUpdate({ _id: id, userId }, { $set: update }, { new: true })
