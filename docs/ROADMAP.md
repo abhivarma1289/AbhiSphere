@@ -21,6 +21,59 @@
 
 ---
 
+## 🎯 Current focus — AI Track (decided 2026-11-13)
+
+The user already knows CRUD/full-stack. From here:
+- **AI work = full learning mode** (explain → implement → verify → Learning Log).
+- **Plumbing** (remaining CRUD, auth guard, UI pages) = built quickly with short notes, only as needed by the AI levels.
+
+Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **provider-agnostic** (`ChatProvider` / `EmbeddingProvider` interfaces; Claude / OpenAI / Ollama pluggable via env) · **MongoDB Atlas Local** (Docker) for vector search.
+
+### L1 — LLM foundations
+- [ ] `ai` module: provider interfaces + Gemini provider + config (`AI_CHAT_PROVIDER`, `AI_CHAT_MODEL`, …)
+- [ ] Prompts in one place; operations: summarize, rephrase(tone), fix grammar, translate
+- [ ] Streaming responses (SSE) to the frontend
+- [ ] Structured output (JSON schema): meeting notes → `{ keyPoints[], actionItems[] }`
+- [ ] Token usage + cost logging, per-user rate limit, graceful 429 handling
+- **Learn:** how LLM APIs work, messages/roles, system prompts, temperature, tokens & context window, streaming, structured output, provider abstraction
+
+### L2 — Embeddings & semantic search
+- [ ] Switch Docker Mongo → Atlas Local; vector index on note chunks
+- [ ] Embed notes on create/update; "search by meaning"
+- **Learn:** embeddings, vector dimensions, cosine similarity, ANN indexes, re-embedding on change
+
+### L3 — RAG ("Ask my notes & documents")
+- [ ] Ingestion pipeline: text/markdown/PDF → chunks → embeddings
+- [ ] Retrieve (vector + keyword hybrid) → prompt → answer **with citations**
+- [ ] Eval set: retrieval hit-rate + answer faithfulness
+- **Learn:** chunking strategies, top-k, context stuffing, hybrid search, reranking, hallucination, evals
+
+### L4 — Tool calling
+- [ ] Chat assistant with tools: create task, list tasks, add expense, monthly spend, search notes
+- [ ] Tools execute **as the logged-in user**; confirm before writes
+- **Learn:** tool schemas, the tool loop, argument validation, human-in-the-loop
+
+### L5 — Agents
+- [ ] Hand-built agent loop (plan → act → observe), step/cost limits, conversation + long-term memory, tracing
+- [ ] "Plan my week" agent; then compare with LangGraph.js
+- [ ] Try Claude as provider for agent levels
+- **Learn:** agent architectures, memory, guardrails, when NOT to use an agent
+
+### L6 — MCP
+- [ ] AbhiSphere MCP server (tasks/notes/expenses tools) usable from Claude Desktop / Claude Code
+- **Learn:** Model Context Protocol, tools/resources/prompts, auth for MCP
+
+### L7 — Production AI
+- [ ] Prompt-injection defenses (esp. RAG docs), output validation, caching, observability (Langfuse), cost dashboards
+- **Learn:** AI security, evals in CI, monitoring
+
+### Plumbing needed along the way (built quickly)
+- Before L1: auth guard + `@CurrentUser` (from 0.2), Notes CRUD + page
+- Before L4: Expenses + Meetings CRUD
+- Original Phase 0/1 below stays as the backlog.
+
+---
+
 ## Phase 0 — Foundations (Auth & shell)
 
 ### 0.1 Security fix: validation & mass assignment ✅

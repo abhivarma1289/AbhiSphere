@@ -44,6 +44,10 @@ tasks, meetings, expenses, notes, AI writing help, a secure vault, reminders, an
 | D14 | AI | One shared backend **AI service** with a provider interface. Default provider = **Gemini free tier**; OpenAI pluggable. Vault data never sent. Per-user rate limit. |
 | D15 | Timezone | Stored in user profile; drives "Today/This week" filters and alarms. |
 | D16 | Account deletion | "Delete my account + all data" included in MVP (Settings). |
+| D17 | Focus (2026-11-13) | **AI-first.** Priority is the AI track in ROADMAP.md (LLM → embeddings → RAG → tools → agents → MCP). CRUD modules are built only as data/tools for AI. |
+| D18 | AI language | **TypeScript inside NestJS** (no separate Python service). |
+| D19 | AI providers | **Provider-agnostic** interfaces for chat + embeddings, chosen via env. Start with **Gemini (free)**; Claude/OpenAI/Ollama pluggable. |
+| D20 | Vector store | **MongoDB Atlas Local** (Docker) locally, Atlas M0 in prod — vector search in the same DB. |
 
 ---
 

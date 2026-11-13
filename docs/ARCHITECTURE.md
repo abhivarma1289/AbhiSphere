@@ -127,10 +127,17 @@ Every list query includes `{ userId, deletedAt: null }`. Compound indexes start 
 ## 7. AI design
 
 ```
-AiController ─► AiService ─► AiProvider (interface)
-                               ├─ GeminiProvider   (default, free tier)
-                               └─ OpenAiProvider   (optional)
+AiController ─► AiService ─┬─► ChatProvider (interface)        chosen by AI_CHAT_PROVIDER
+                           │     ├─ GeminiChatProvider   (default, free)
+                           │     ├─ ClaudeChatProvider   (later — agents)
+                           │     └─ OpenAI / Ollama      (optional)
+                           └─► EmbeddingProvider (interface)    chosen by AI_EMBED_PROVIDER
+                                 ├─ GeminiEmbeddingProvider (default, free)
+                                 └─ Ollama / OpenAI         (optional)
 ```
+- Feature code depends only on the interfaces. A provider = one class + one env change.
+- Our own message/tool types (not a vendor's), so prompts and tools are portable.
+- Changing the embedding model means re-embedding everything — store `embeddingModel` with each vector.
 - Operations: summarize, rephrase(tone), fixGrammar, translate(lang), draftReply, meetingSummary (structured JSON).
 - Prompts live in one file, versioned.
 - Per-user rate limit + max input length. Graceful "AI unavailable" fallback when the free quota runs out.
