@@ -48,6 +48,7 @@ tasks, meetings, expenses, notes, AI writing help, a secure vault, reminders, an
 | D18 | AI language | **TypeScript inside NestJS** (no separate Python service). |
 | D19 | AI providers | **Provider-agnostic** interfaces for chat + embeddings, chosen via env. Start with **Gemini (free)**; Claude/OpenAI/Ollama pluggable. |
 | D20 | Vector store | **MongoDB Atlas Local** (Docker) locally, Atlas M0 in prod — vector search in the same DB. |
+| D21 | Voice | **Voice in + voice out for AI** (not only keyboard). Provider-agnostic STT/TTS. Levels V1 (browser) → V2 (server) → V3 (voice agent / realtime). See ROADMAP. |
 
 ---
 

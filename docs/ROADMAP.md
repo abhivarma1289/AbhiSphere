@@ -37,6 +37,12 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [ ] Token usage + cost logging, per-user rate limit, graceful 429 handling
 - **Learn:** how LLM APIs work, messages/roles, system prompts, temperature, tokens & context window, streaming, structured output, provider abstraction
 
+### V1 — Voice in the browser (after L1)
+- [ ] 🎤 mic button: Web Speech API → text into the AI box (Chrome/Edge; graceful fallback)
+- [ ] 🔊 speak answers with `speechSynthesis`, sentence-by-sentence while streaming; stop button
+- [ ] `SpeechToText` / `TextToSpeech` interfaces on the frontend (browser = first implementation)
+- **Learn:** voice pipeline (STT → LLM → TTS), browser speech APIs, mic permissions (https/localhost), streaming audio UX
+
 ### L2 — Embeddings & semantic search
 - [ ] Switch Docker Mongo → Atlas Local; vector index on note chunks
 - [ ] Embed notes on create/update; "search by meaning"
@@ -48,6 +54,12 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [ ] Eval set: retrieval hit-rate + answer faithfulness
 - **Learn:** chunking strategies, top-k, context stuffing, hybrid search, reranking, hallucination, evals
 
+### V2 — Server-side voice (after L3)
+- [ ] Record with `MediaRecorder` → upload → server STT via provider (Gemini audio understanding first)
+- [ ] Server TTS provider (higher-quality voices), audio returned/streamed to the browser
+- [ ] Backend `SpeechToTextProvider` / `TextToSpeechProvider` interfaces (Gemini first; Whisper/ElevenLabs/local pluggable)
+- **Learn:** audio formats & encoding, file uploads, multimodal models, provider swapping for audio
+
 ### L4 — Tool calling
 - [ ] Chat assistant with tools: create task, list tasks, add expense, monthly spend, search notes
 - [ ] Tools execute **as the logged-in user**; confirm before writes
@@ -58,6 +70,11 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [ ] "Plan my week" agent; then compare with LangGraph.js
 - [ ] Try Claude as provider for agent levels
 - **Learn:** agent architectures, memory, guardrails, when NOT to use an agent
+
+### V3 — Voice agent (after L4/L5)
+- [ ] Voice → tools: "add a task to call mom tomorrow 6pm" → executes → spoken confirmation
+- [ ] Realtime speech-to-speech conversation (Gemini Live API) with interruption (barge-in)
+- **Learn:** latency budgets, voice activity detection, cascade vs speech-to-speech models, confirming actions by voice
 
 ### L6 — MCP
 - [ ] AbhiSphere MCP server (tasks/notes/expenses tools) usable from Claude Desktop / Claude Code
