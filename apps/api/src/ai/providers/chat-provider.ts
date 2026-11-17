@@ -1,0 +1,52 @@
+// Our own types — no vendor names anywhere in this file.
+
+export type ChatRole = 'user' | 'assistant';
+
+export interface ChatMessage {
+  role: ChatRole;
+  content: string;
+}
+
+export interface ChatRequest {
+  system?: string; // the system instruction
+  messages: ChatMessage[]; // the conversation
+  temperature?: number;
+  maxOutputTokens?: number;
+  responseJsonSchema?: Record<string, unknown>;
+}
+
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface ChatResult {
+  text: string;
+  tokenUsage: TokenUsage;
+  model: string;
+}
+
+export interface ChatProvider {
+  readonly name: string; // e.g. "gemini"
+  generate(request: ChatRequest): Promise<ChatResult>;
+  stream(request: ChatRequest): AsyncIterable<string>;
+}
+
+export type AiErrorKind =
+  | 'rate_limit'
+  | 'unavailable'
+  | 'auth'
+  | 'invalid_request'
+  | 'unknown';
+
+export class AiError extends Error {
+  constructor(
+    public readonly kind: AiErrorKind,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+// The DI token NestJS uses to look up "whichever provider is configured"
+export const CHAT_PROVIDER = Symbol('CHAT_PROVIDER');
