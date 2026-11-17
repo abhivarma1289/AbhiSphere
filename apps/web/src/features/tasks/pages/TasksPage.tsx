@@ -9,8 +9,8 @@ export default function TasksPage() {
   const { data, loading, error, addTask, removeTask } = useTasks();
 
   return (
-    <Box sx={{ maxWidth: 900, mx: "auto", p: 3 }}>
-      <Typography variant="h4" fontWeight={700} gutterBottom>Tasks</Typography>
+    <Box sx={{ maxWidth: 900, mx: "auto", p: { xs: 0, sm: 1 } }}>
+      <Typography variant="h4" fontWeight={700} gutterBottom sx={{ fontSize: { xs: "1.75rem", sm: "2.125rem" } }}>Tasks</Typography>
 
       <Box sx={{ mb: 3 }}>
         <TaskForm onCreate={addTask} />
@@ -23,8 +23,8 @@ export default function TasksPage() {
         {(data?.items ?? []).map((t) => (
           <Card key={t._id} variant="outlined">
             <CardContent>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="h6">{t.title}</Typography>
+              <Stack direction="row" justifyContent="space-between" alignItems="flex-start" flexWrap="wrap" gap={1}>
+                <Typography variant="h6" sx={{ wordBreak: "break-word", minWidth: 0 }}>{t.title}</Typography>
                 <Stack direction="row" spacing={1}>
                   <Chip label={t.priority} size="small" />
                   <Chip label={t.status} size="small" />

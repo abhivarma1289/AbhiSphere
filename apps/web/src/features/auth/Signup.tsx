@@ -26,7 +26,7 @@ export default function Signup() {
   }
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 420, mx: "auto", mt: 8 }}>
+    <Stack spacing={2} sx={{ maxWidth: 420, mx: "auto", mt: { xs: 4, sm: 8 }, px: 2 }}>
       <Typography variant="h4" fontWeight={700}>Sign up</Typography>
       {error && <Alert severity="error">{error}</Alert>}
       <Stack component="form" onSubmit={handleSignup} spacing={2}>

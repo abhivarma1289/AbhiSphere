@@ -32,7 +32,7 @@ export default function TaskForm({ onCreate }: Props) {
       }}
     >
       <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} fullWidth required />
-      <TextField label="Priority" select value={priority} onChange={(e) => setPriority(e.target.value)} sx={{ minWidth: 150 }}>
+      <TextField label="Priority" select value={priority} onChange={(e) => setPriority(e.target.value)} sx={{ minWidth: { sm: 150 } }}>
         <MenuItem value="low">Low</MenuItem>
         <MenuItem value="medium">Medium</MenuItem>
         <MenuItem value="high">High</MenuItem>
@@ -43,7 +43,7 @@ export default function TaskForm({ onCreate }: Props) {
         value={dueDate}
         onChange={(e) => setDueDate(e.target.value)}
         InputLabelProps={{ shrink: true }}
-        sx={{ minWidth: 190 }}
+        sx={{ minWidth: { sm: 190 } }}
       />
       <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} fullWidth />
       <Button type="submit" variant="contained">Add</Button>

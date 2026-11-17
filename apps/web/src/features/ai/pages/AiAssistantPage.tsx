@@ -138,7 +138,7 @@ export default function AiAssistantPage() {
           label="Operation"
           value={operation}
           onChange={(e) => setOperation(e.target.value)}
-          sx={{ minWidth: 200 }}
+          sx={{ minWidth: { sm: 200 } }}
           disabled={streaming}
         >
           {OPERATIONS.map((o) => (
@@ -154,7 +154,7 @@ export default function AiAssistantPage() {
             label="Tone"
             value={tone}
             onChange={(e) => setTone(e.target.value)}
-            sx={{ minWidth: 160 }}
+            sx={{ minWidth: { sm: 160 } }}
             disabled={streaming}
           >
             {TONES.map((t) => (
@@ -171,7 +171,7 @@ export default function AiAssistantPage() {
             label="Target language"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            sx={{ minWidth: 180 }}
+            sx={{ minWidth: { sm: 180 } }}
             disabled={streaming}
           >
             {LANGUAGES.map((l) => (
@@ -189,7 +189,7 @@ export default function AiAssistantPage() {
             value={speechLang}
             onChange={(e) => setSpeechLang(e.target.value)}
             disabled={speech.listening || streaming}
-            sx={{ minWidth: 170 }}
+            sx={{ minWidth: { sm: 170 } }}
           >
             {SPEECH_LANGS.map((l) => (
               <MenuItem key={l.value} value={l.value}>
@@ -277,8 +277,10 @@ export default function AiAssistantPage() {
         <Paper
           variant="outlined"
           sx={{
-            p: 2,
+            p: { xs: 1.5, sm: 2 },
             minHeight: 80,
+            overflowWrap: "anywhere", // long words/URLs wrap instead of overflowing
+            "& pre": { overflowX: "auto" }, // code blocks scroll sideways
             // tidy spacing for Markdown elements (paragraphs, lists, headings)
             "& > :first-of-type": { mt: 0 },
             "& p": { my: 1 },

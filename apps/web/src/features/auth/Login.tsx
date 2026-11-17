@@ -40,7 +40,7 @@ export default function Login() {
   }
 
   return (
-    <Stack spacing={2} sx={{ maxWidth: 420, mx: "auto", mt: 8 }}>
+    <Stack spacing={2} sx={{ maxWidth: 420, mx: "auto", mt: { xs: 4, sm: 8 }, px: 2 }}>
       <Typography variant="h4" fontWeight={700}>Login</Typography>
       {error && <Alert severity="error">{error}</Alert>}
       <Stack component="form" onSubmit={handleEmailLogin} spacing={2}>

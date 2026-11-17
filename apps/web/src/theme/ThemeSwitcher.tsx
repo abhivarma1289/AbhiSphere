@@ -8,7 +8,7 @@ export default function ThemeSwitcher() {
     const { themeName, setThemeName } = useAppTheme();
 
     return (
-        <Box sx={{ minWidth: 170 }}>
+        <Box sx={{ minWidth: { xs: 110, sm: 170 } }}>
             <FormControl size="small" fullWidth>
                 <InputLabel id="theme-label">Theme</InputLabel>
                 <Select
