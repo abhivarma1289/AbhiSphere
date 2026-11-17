@@ -1,16 +1,25 @@
 import { useRef, useState } from "react";
 import {
   Alert,
-  Box,
-  Button,
+  IconButton,
+  InputAdornment,
   MenuItem,
   Paper,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
+import MicIcon from "@mui/icons-material/Mic";
+import MicOffIcon from "@mui/icons-material/MicOff";
+import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import StopIcon from "@mui/icons-material/Stop";
+import VolumeUpIcon from "@mui/icons-material/VolumeUp";
+import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import ReactMarkdown from "react-markdown";
 import { streamTransform } from "../api";
+import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
+import { useSpeechSynthesis } from "../../voice/useSpeechSynthesis";
 
 // Must match the backend's OPERATION_INSTRUCTIONS / TONES keys (the API validates them).
 const OPERATIONS = [
@@ -32,6 +41,22 @@ const LANGUAGES = [
   "Gujarati", "Spanish", "French", "German", "Japanese", "Chinese", "Arabic",
 ];
 
+// Language the user SPEAKS in (BCP-47 codes the browser understands).
+const SPEECH_LANGS = [
+  { value: "en-IN", label: "English (India)" },
+  { value: "en-US", label: "English (US)" },
+  { value: "te-IN", label: "Telugu" },
+  { value: "hi-IN", label: "Hindi" },
+  { value: "ta-IN", label: "Tamil" },
+];
+
+// Translate target name → voice language code, so a Telugu answer is read in a Telugu voice.
+const LANGUAGE_CODES: Record<string, string> = {
+  English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN", Tamil: "ta-IN", Kannada: "kn-IN",
+  Malayalam: "ml-IN", Marathi: "mr-IN", Bengali: "bn-IN", Gujarati: "gu-IN", Spanish: "es-ES",
+  French: "fr-FR", German: "de-DE", Japanese: "ja-JP", Chinese: "zh-CN", Arabic: "ar-SA",
+};
+
 type Status = "idle" | "streaming" | "done" | "error" | "stopped";
 
 export default function AiAssistantPage() {
@@ -43,12 +68,20 @@ export default function AiAssistantPage() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
 
+  // 🎤 Voice input: each settled sentence is appended to the text box.
+  const [speechLang, setSpeechLang] = useState("en-IN");
+  const voiceOut = useSpeechSynthesis();
+  const speech = useSpeechRecognition((finalText) =>
+    setText((prev) => (prev ? `${prev.trimEnd()} ${finalText.trim()}` : finalText.trim())),
+  );
+
   // Holds the current request's AbortController so Stop can cancel it.
   const controllerRef = useRef<AbortController | null>(null);
 
   async function handleRun() {
     const controller = new AbortController();
     controllerRef.current = controller;
+    voiceOut.stop(); // don't keep reading the OLD answer
     setOutput("");
     setError("");
     setStatus("streaming");
@@ -86,6 +119,14 @@ export default function AiAssistantPage() {
   const missingChoice =
     (operation === "tone" && !tone) || (operation === "translate" && !language);
   const canRun = text.trim().length > 0 && !missingChoice;
+
+  // Enter = run, Shift+Enter = new line (like ChatGPT)
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (canRun && !streaming && !speech.listening) void handleRun();
+    }
+  }
 
   return (
     <Stack spacing={2}>
@@ -140,30 +181,94 @@ export default function AiAssistantPage() {
             ))}
           </TextField>
         )}
+
+        {speech.supported && (
+          <TextField
+            select
+            label="I speak"
+            value={speechLang}
+            onChange={(e) => setSpeechLang(e.target.value)}
+            disabled={speech.listening || streaming}
+            sx={{ minWidth: 170 }}
+          >
+            {SPEECH_LANGS.map((l) => (
+              <MenuItem key={l.value} value={l.value}>
+                {l.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
       </Stack>
 
       <TextField
         label="Your text"
+        placeholder="Type, or press the mic and speak…  (Enter to run, Shift+Enter for a new line)"
         multiline
-        minRows={5}
+        minRows={4}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        disabled={streaming}
+        onKeyDown={handleKeyDown}
         helperText={`${text.length} / 5000`}
-        slotProps={{ htmlInput: { maxLength: 5000 } }}
+        slotProps={{
+          // readOnly (not disabled) while streaming, so the Stop button inside stays clickable
+          htmlInput: { maxLength: 5000, readOnly: streaming },
+          input: {
+            // Buttons live INSIDE the box, bottom-right — like ChatGPT
+            endAdornment: (
+              <InputAdornment position="end" sx={{ alignSelf: "flex-end", mb: 1 }}>
+                {speech.supported && (
+                  <Tooltip title={speech.listening ? "Stop listening" : "Speak"}>
+                    <span>
+                      <IconButton
+                        onClick={
+                          speech.listening ? speech.stop : () => speech.start(speechLang)
+                        }
+                        disabled={streaming}
+                        color={speech.listening ? "error" : "default"}
+                      >
+                        {speech.listening ? <MicOffIcon /> : <MicIcon />}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                )}
+
+                {streaming ? (
+                  <Tooltip title="Stop">
+                    <IconButton onClick={handleStop} color="warning">
+                      <StopIcon />
+                    </IconButton>
+                  </Tooltip>
+                ) : (
+                  <Tooltip title="Run">
+                    <span>
+                      <IconButton
+                        onClick={() => void handleRun()}
+                        disabled={!canRun || speech.listening}
+                        color="primary"
+                      >
+                        <ArrowUpwardIcon />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                )}
+              </InputAdornment>
+            ),
+          },
+        }}
       />
 
-      <Box>
-        {streaming ? (
-          <Button variant="outlined" color="warning" onClick={handleStop}>
-            Stop
-          </Button>
-        ) : (
-          <Button variant="contained" onClick={handleRun} disabled={!canRun}>
-            Run
-          </Button>
-        )}
-      </Box>
+      {/* Live "still guessing" text while you speak */}
+      {speech.listening && (
+        <Typography variant="body2" sx={{ opacity: 0.6, fontStyle: "italic", mt: -1 }}>
+          🎤 {speech.interim || "Listening…"}
+        </Typography>
+      )}
+      {speech.error && <Alert severity="warning">{speech.error}</Alert>}
+      {!speech.supported && (
+        <Typography variant="body2" sx={{ opacity: 0.6 }}>
+          Voice input isn't supported in this browser (try Chrome or Edge).
+        </Typography>
+      )}
 
       {error && <Alert severity="error">{error}</Alert>}
       {status === "stopped" && <Alert severity="info">Stopped.</Alert>}
@@ -184,6 +289,29 @@ export default function AiAssistantPage() {
               react-markdown does NOT render raw HTML from the model — safe by default. */}
           <ReactMarkdown>{output}</ReactMarkdown>
           {streaming && <span style={{ opacity: 0.5 }}>▍</span>}
+
+          {/* 🔊 only once the answer is complete — reading half an answer would cut off */}
+          {voiceOut.supported && !streaming && output && (
+            <Stack direction="row" justifyContent="flex-end">
+              <Tooltip title={voiceOut.speaking ? "Stop reading" : "Read aloud"}>
+                <IconButton
+                  size="small"
+                  onClick={() =>
+                    voiceOut.speaking
+                      ? voiceOut.stop()
+                      : voiceOut.speak(
+                          output,
+                          operation === "translate"
+                            ? (LANGUAGE_CODES[language] ?? speechLang)
+                            : speechLang,
+                        )
+                  }
+                >
+                  {voiceOut.speaking ? <VolumeOffIcon /> : <VolumeUpIcon />}
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          )}
         </Paper>
       )}
     </Stack>
