@@ -12,19 +12,8 @@ import { APP_FILTER } from '@nestjs/core';
  * Whatever it returns is stored under the CHAT_PROVIDER token.
  */
 function createChatProvider(config: ConfigService): ChatProvider {
-  // TODO 1: read two settings, with defaults:
-  //   AI_CHAT_PROVIDER  (default 'gemini')
-  //   AI_CHAT_MODEL     (default 'gemini-3.5-flash-lite')
-  //   hint: config.get<string>('NAME', 'default')
   const providerName = config.get<string>('AI_CHAT_PROVIDER', 'gemini');
   const model = config.get<string>('AI_CHAT_MODEL', 'gemini-3.5-flash-lite');
-
-  // TODO 2: switch on the provider name
-  //   case 'gemini':
-  //     read GEMINI_API_KEY; if it's missing → throw new Error('...clear message...')
-  //     return a new GeminiChatProvider(key, model)
-  //   default:
-  //     throw new Error(`Unknown AI_CHAT_PROVIDER: ...`)
 
   switch (providerName) {
     case 'gemini': {
@@ -42,9 +31,6 @@ function createChatProvider(config: ConfigService): ChatProvider {
 
 @Module({
   providers: [
-    // TODO 3: register the factory under the CHAT_PROVIDER token
-    //   an object with 3 keys: provide, useFactory, inject
-    //   (inject: [ConfigService] → Nest passes ConfigService into your function)
     {
       provide: CHAT_PROVIDER,
       useFactory: createChatProvider,

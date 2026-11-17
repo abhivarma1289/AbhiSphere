@@ -13,6 +13,7 @@ import TasksPage from "./features/tasks/pages/TasksPage";
 import NotesPage from "./features/notes/pages/NotesPage";
 import MeetingsPage from "./features/meetings/pages/MeetingsPage";
 import ExpensesPage from "./features/expenses/pages/ExpensesPage";
+import AiAssistantPage from "./features/ai/pages/AiAssistantPage";
 
 function DashboardHome() {
   return <div style={{ padding: 8, fontSize: 18 }}>Welcome to your Dashboard 🚀</div>;
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="/dashboard/notes" element={<NotesPage />} />
               <Route path="/dashboard/meetings" element={<MeetingsPage />} />
               <Route path="/dashboard/expenses" element={<ExpensesPage />} />
+              <Route path="/dashboard/ai" element={<AiAssistantPage />} />
             </Route>
           </Route>
 

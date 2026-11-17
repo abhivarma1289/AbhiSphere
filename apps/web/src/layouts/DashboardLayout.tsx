@@ -15,6 +15,7 @@ const links = [
     { to: "/dashboard/notes", label: "Notes" },
     { to: "/dashboard/meetings", label: "Meetings" },
     { to: "/dashboard/expenses", label: "Expenses" },
+    { to: "/dashboard/ai", label: "AI Assistant" },
 ];
 
 export default function DashboardLayout() {

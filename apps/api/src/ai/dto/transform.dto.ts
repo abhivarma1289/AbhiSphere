@@ -1,10 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsIn,
-  IsOptional,
+  IsNotEmpty,
   IsString,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import {
   OPERATION_INSTRUCTIONS,
@@ -17,8 +18,6 @@ const OPERATIONS = Object.keys(OPERATION_INSTRUCTIONS) as Operation[];
 const TONE_NAMES = Object.keys(TONES) as Tone[];
 
 export class TransformDto {
-  // TODO 2: operation — required, must be one of OPERATIONS
-  //   decorators: @ApiProperty({ enum: OPERATIONS, example: 'fix-grammar' }) and @IsIn(OPERATIONS)
   @ApiProperty({ enum: OPERATIONS, example: 'fix-grammar' })
   @IsIn(OPERATIONS)
   operation: Operation;
@@ -30,12 +29,21 @@ export class TransformDto {
   text: string;
 
   @ApiPropertyOptional({ enum: TONE_NAMES, example: 'friendly' })
-  @IsOptional()
+  // Required for 'tone'; for other operations it's optional, but still checked if sent.
+  @ValidateIf(
+    (dto: TransformDto) => dto.operation === 'tone' || dto.tone !== undefined,
+  )
+  @IsNotEmpty({ message: 'Tone is required for tone transformation.' })
   @IsIn(TONE_NAMES)
   tone?: Tone;
 
   @ApiPropertyOptional({ example: 'Telugu' })
-  @IsOptional()
+  // Required for 'translate'; for other operations it's optional, but still checked if sent.
+  @ValidateIf(
+    (dto: TransformDto) =>
+      dto.operation === 'translate' || dto.language !== undefined,
+  )
+  @IsNotEmpty({ message: 'Language is required for translation.' })
   @IsString()
   @MaxLength(50)
   language?: string;
