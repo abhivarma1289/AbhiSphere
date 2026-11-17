@@ -30,18 +30,27 @@ The user already knows CRUD/full-stack. From here:
 Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **provider-agnostic** (`ChatProvider` / `EmbeddingProvider` interfaces; Claude / OpenAI / Ollama pluggable via env) · **MongoDB Atlas Local** (Docker) for vector search.
 
 ### L1 — LLM foundations
-- [ ] `ai` module: provider interfaces + Gemini provider + config (`AI_CHAT_PROVIDER`, `AI_CHAT_MODEL`, …)
-- [ ] Prompts in one place; operations: summarize, rephrase(tone), fix grammar, translate
-- [ ] Streaming responses (SSE) to the frontend
-- [ ] Structured output (JSON schema): meeting notes → `{ keyPoints[], actionItems[] }`
-- [ ] Token usage + cost logging, per-user rate limit, graceful 429 handling
+- [x] `ai` module: provider interfaces + Gemini provider + config (`AI_CHAT_PROVIDER`, `AI_CHAT_MODEL`, …)
+- [x] Prompts in one place; operations: summarize, rephrase(tone), fix grammar, translate (+15 more)
+- [x] Streaming responses (SSE) to the frontend — `POST /ai/transform/stream`, Stop, mid-stream errors
+- [ ] Structured output (JSON schema): meeting notes → `{ keyPoints[], actionItems[] }` — learned in playground (03), not yet an endpoint
+- [ ] Token usage + cost logging, per-user rate limit, graceful 429 handling — 429 handling ✅ (AiErrorFilter); logging + rate limit pending
 - **Learn:** how LLM APIs work, messages/roles, system prompts, temperature, tokens & context window, streaming, structured output, provider abstraction
 
 ### V1 — Voice in the browser (after L1)
-- [ ] 🎤 mic button: Web Speech API → text into the AI box (Chrome/Edge; graceful fallback)
-- [ ] 🔊 speak answers with `speechSynthesis`, sentence-by-sentence while streaming; stop button
+- [x] 🎤 mic button: Web Speech API → text into the AI box (Chrome/Edge; graceful fallback)
+- [x] 🔊 speak answers with `speechSynthesis`, sentence-by-sentence; stop button — reads after the answer completes (while-streaming: later)
 - [ ] `SpeechToText` / `TextToSpeech` interfaces on the frontend (browser = first implementation)
 - **Learn:** voice pipeline (STT → LLM → TTS), browser speech APIs, mic permissions (https/localhost), streaming audio UX
+
+### L1.5 — Conversations & memory (requested 2026-11-17, parked — do after L2)
+- [ ] Turn the one-shot AI Assistant into a chat: send full history as `messages[]` each turn
+- [ ] Store conversations in Mongo **per user (uid)**; list / open / continue (streaming)
+- [ ] 🗑 Delete a conversation + delete all — real delete from the DB, not just hidden
+- [ ] "New chat" button + conversation sidebar; auto-generated titles (cheap model call)
+- [ ] Context-window strategy: keep last N messages and/or summarize older ones
+- **Learn:** LLMs are stateless (history is re-sent every turn), growing token cost per turn, context-window limits, truncation vs summarization, titles via a small model
+- **Why before L3:** RAG ("ask my notes") and agents are chats underneath — they plug into this layer
 
 ### L2 — Embeddings & semantic search
 - [ ] Switch Docker Mongo → Atlas Local; vector index on note chunks
