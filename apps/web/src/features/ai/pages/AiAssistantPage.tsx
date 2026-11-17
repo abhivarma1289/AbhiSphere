@@ -202,20 +202,59 @@ export default function AiAssistantPage() {
 
       <TextField
         label="Your text"
-        placeholder="Type, or press the mic and speak…  (Enter to run, Shift+Enter for a new line)"
+        placeholder={
+          speech.listening
+            ? "Listening… speak now"
+            : "Type, or press the mic and speak…  (Enter to run, Shift+Enter for a new line)"
+        }
         multiline
         minRows={4}
-        value={text}
+        // While listening, show the live "still guessing" words INSIDE the box,
+        // right after what's already there. They become real text once final.
+        value={
+          speech.listening && speech.interim
+            ? `${text}${text ? " " : ""}${speech.interim}`
+            : text
+        }
         onChange={(e) => setText(e.target.value)}
         onKeyDown={handleKeyDown}
         helperText={`${text.length} / 5000`}
         slotProps={{
           // readOnly (not disabled) while streaming, so the Stop button inside stays clickable
-          htmlInput: { maxLength: 5000, readOnly: streaming },
+          // read-only while streaming (Stop stays clickable) and while listening
+          // (the box shows text + live guesses, so typing would mix them up)
+          htmlInput: { maxLength: 5000, readOnly: streaming || speech.listening },
           input: {
             // Buttons live INSIDE the box, bottom-right — like ChatGPT
             endAdornment: (
               <InputAdornment position="end" sx={{ alignSelf: "flex-end", mb: 1 }}>
+                {speech.listening && (
+                  <Typography
+                    variant="caption"
+                    color="error"
+                    sx={{
+                      mr: 0.5,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 0.5,
+                      // pulsing red dot = "recording"
+                      "&::before": {
+                        content: '""',
+                        width: 8,
+                        height: 8,
+                        borderRadius: "50%",
+                        bgcolor: "error.main",
+                        animation: "pulse 1.2s ease-in-out infinite",
+                      },
+                      "@keyframes pulse": {
+                        "0%, 100%": { opacity: 1 },
+                        "50%": { opacity: 0.3 },
+                      },
+                    }}
+                  >
+                    Listening…
+                  </Typography>
+                )}
                 {speech.supported && (
                   <Tooltip title={speech.listening ? "Stop listening" : "Speak"}>
                     <span>
@@ -257,12 +296,6 @@ export default function AiAssistantPage() {
         }}
       />
 
-      {/* Live "still guessing" text while you speak */}
-      {speech.listening && (
-        <Typography variant="body2" sx={{ opacity: 0.6, fontStyle: "italic", mt: -1 }}>
-          🎤 {speech.interim || "Listening…"}
-        </Typography>
-      )}
       {speech.error && <Alert severity="warning">{speech.error}</Alert>}
       {!speech.supported && (
         <Typography variant="body2" sx={{ opacity: 0.6 }}>
