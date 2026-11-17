@@ -48,4 +48,19 @@ export class AiService {
       },
     };
   }
+
+  transformStream(
+    operation: Operation,
+    text: string,
+    options: { tone?: Tone; language?: string } = {},
+  ): AsyncIterable<string> {
+    // TODO 1: build the prompt (same as transform)
+    const prompt = buildPrompt(operation, text, options);
+
+    // TODO 2: return this.chat.stream({ ...same request shape as generate... })
+    return this.chat.stream({
+      system: prompt.system,
+      messages: [{ role: 'user', content: prompt.user }],
+    });
+  }
 }

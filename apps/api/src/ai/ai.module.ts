@@ -4,7 +4,8 @@ import { CHAT_PROVIDER, type ChatProvider } from './providers/chat-provider';
 import { GeminiChatProvider } from './providers/gemini-chat.provider';
 import { AiService } from './ai.service';
 import { AiController } from './ai.controller';
-
+import { AiErrorFilter } from './ai-error.filter';
+import { APP_FILTER } from '@nestjs/core';
 /**
  * Factory: Nest calls this ONCE at startup.
  * It reads .env, decides which adapter to build, and returns it.
@@ -48,6 +49,10 @@ function createChatProvider(config: ConfigService): ChatProvider {
       provide: CHAT_PROVIDER,
       useFactory: createChatProvider,
       inject: [ConfigService],
+    },
+    {
+      provide: APP_FILTER,
+      useClass: AiErrorFilter,
     },
     AiService,
   ],
