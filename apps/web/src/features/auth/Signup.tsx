@@ -30,9 +30,9 @@ export default function Signup() {
       <Typography variant="h4" fontWeight={700}>Sign up</Typography>
       {error && <Alert severity="error">{error}</Alert>}
       <Stack component="form" onSubmit={handleSignup} spacing={2}>
-        <TextField label="Email" value={email} onChange={e => setEmail(e.target.value)} type="email" required />
-        <TextField label="Password" value={pass} onChange={e => setPass(e.target.value)} type="password" required />
-        <Button type="submit" variant="contained" disabled={loading}>Create account</Button>
+        <TextField label="Email" value={email} onChange={e => setEmail(e.target.value)} type="email" required autoComplete="email" slotProps={{ htmlInput: { inputMode: "email", autoCapitalize: "none" } }} />
+        <TextField label="Password" value={pass} onChange={e => setPass(e.target.value)} type="password" required autoComplete="new-password" helperText="At least 6 characters" />
+        <Button type="submit" variant="contained" size="large" disabled={loading}>Create account</Button>
       </Stack>
       <Typography variant="body2">
         Already have an account? <Link to="/login">Login</Link>

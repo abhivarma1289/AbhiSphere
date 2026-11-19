@@ -14,10 +14,8 @@ import NotesPage from "./features/notes/pages/NotesPage";
 import MeetingsPage from "./features/meetings/pages/MeetingsPage";
 import ExpensesPage from "./features/expenses/pages/ExpensesPage";
 import AiAssistantPage from "./features/ai/pages/AiAssistantPage";
+import HomePage from "./features/home/HomePage";
 
-function DashboardHome() {
-  return <div style={{ padding: 8, fontSize: 18 }}>Welcome to your Dashboard 🚀</div>;
-}
 
 export default function App() {
   const auth = getAuth();
@@ -46,7 +44,7 @@ export default function App() {
           {/* Protected area */}
           <Route element={<ProtectedRoute />}>
             <Route element={<DashboardLayout />}>
-              <Route path="/dashboard" element={<DashboardHome />} />
+              <Route path="/dashboard" element={<HomePage />} />
               <Route path="/dashboard/tasks" element={<TasksPage />} />
               <Route path="/dashboard/notes" element={<NotesPage />} />
               <Route path="/dashboard/meetings" element={<MeetingsPage />} />

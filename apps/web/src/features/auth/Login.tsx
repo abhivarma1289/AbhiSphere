@@ -44,12 +44,12 @@ export default function Login() {
       <Typography variant="h4" fontWeight={700}>Login</Typography>
       {error && <Alert severity="error">{error}</Alert>}
       <Stack component="form" onSubmit={handleEmailLogin} spacing={2}>
-        <TextField label="Email" value={email} onChange={e => setEmail(e.target.value)} type="email" required />
-        <TextField label="Password" value={pass} onChange={e => setPass(e.target.value)} type="password" required />
-        <Button type="submit" variant="contained" disabled={loading}>Login</Button>
+        <TextField label="Email" value={email} onChange={e => setEmail(e.target.value)} type="email" required autoComplete="email" slotProps={{ htmlInput: { inputMode: "email", autoCapitalize: "none" } }} />
+        <TextField label="Password" value={pass} onChange={e => setPass(e.target.value)} type="password" required autoComplete="current-password" />
+        <Button type="submit" variant="contained" size="large" disabled={loading}>Login</Button>
       </Stack>
 
-      <Button variant="outlined" onClick={handleGoogle} disabled={loading}>
+      <Button variant="outlined" size="large" onClick={handleGoogle} disabled={loading}>
         Continue with Google
       </Button>
 

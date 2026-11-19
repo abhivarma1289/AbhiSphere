@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   Alert,
+  Box,
   IconButton,
   InputAdornment,
   MenuItem,
@@ -132,13 +133,21 @@ export default function AiAssistantPage() {
     <Stack spacing={2}>
       <Typography variant="h5">AI Assistant</Typography>
 
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+      {/* Phones: 2 compact columns so the text box stays near the top. Desktop: one row. */}
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(4, max-content)" },
+          gap: { xs: 1.5, sm: 2 },
+          "& .MuiTextField-root": { minWidth: { sm: 170 } },
+        }}
+      >
         <TextField
           select
+          size="small"
           label="Operation"
           value={operation}
           onChange={(e) => setOperation(e.target.value)}
-          sx={{ minWidth: { sm: 200 } }}
           disabled={streaming}
         >
           {OPERATIONS.map((o) => (
@@ -151,10 +160,10 @@ export default function AiAssistantPage() {
         {operation === "tone" && (
           <TextField
             select
+            size="small"
             label="Tone"
             value={tone}
             onChange={(e) => setTone(e.target.value)}
-            sx={{ minWidth: { sm: 160 } }}
             disabled={streaming}
           >
             {TONES.map((t) => (
@@ -168,10 +177,10 @@ export default function AiAssistantPage() {
         {operation === "translate" && (
           <TextField
             select
+            size="small"
             label="Target language"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            sx={{ minWidth: { sm: 180 } }}
             disabled={streaming}
           >
             {LANGUAGES.map((l) => (
@@ -185,11 +194,11 @@ export default function AiAssistantPage() {
         {speech.supported && (
           <TextField
             select
+            size="small"
             label="I speak"
             value={speechLang}
             onChange={(e) => setSpeechLang(e.target.value)}
             disabled={speech.listening || streaming}
-            sx={{ minWidth: { sm: 170 } }}
           >
             {SPEECH_LANGS.map((l) => (
               <MenuItem key={l.value} value={l.value}>
@@ -198,7 +207,7 @@ export default function AiAssistantPage() {
             ))}
           </TextField>
         )}
-      </Stack>
+      </Box>
 
       <TextField
         label="Your text"
