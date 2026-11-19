@@ -53,18 +53,25 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - **Why before L3:** RAG ("ask my notes") and agents are chats underneath — they plug into this layer
 
 ### L2 — Embeddings & semantic search
-- [ ] Switch Docker Mongo → Atlas Local; vector index on note chunks
-- [ ] Embed notes on create/update; "search by meaning"
+- [x] Switch Docker Mongo → Atlas Local (`mongodb/mongodb-atlas-local:8`)
+- [x] Playground: embeddings + cosine (07), vector index + `$vectorSearch` + user filter (08)
+- [x] Notes CRUD (API + page) — plumbing base for search
+- [ ] `EmbeddingProvider` interface + Gemini adapter (same pattern as `ChatProvider`)
+- [ ] Embed notes on create/update; "search by meaning" (`GET /notes/search?q=`, user filter + score threshold)
 - **Learn:** embeddings, vector dimensions, cosine similarity, ANN indexes, re-embedding on change
 
 ### L3 — RAG ("Ask my notes & documents")
+> Every input type ends up as **text → chunks → embeddings** in the same index: typed notes (L2), uploaded documents (L3), voice notes (V2). Search and "ask" work across all of them.
 - [ ] Ingestion pipeline: text/markdown/PDF → chunks → embeddings
+- [ ] **Upload documents** (PDF, DOCX, TXT/MD) from the Notes page → extract text → saved as a note/document (original file kept) → chunked + embedded → searchable and askable *(requested 2026-11-19)*
+- [ ] Scanned PDFs / images: extract text with a multimodal model (OCR) when there's no text layer
 - [ ] Retrieve (vector + keyword hybrid) → prompt → answer **with citations**
 - [ ] Eval set: retrieval hit-rate + answer faithfulness
 - **Learn:** chunking strategies, top-k, context stuffing, hybrid search, reranking, hallucination, evals
 
 ### V2 — Server-side voice (after L3)
 - [ ] Record with `MediaRecorder` → upload → server STT via provider (Gemini audio understanding first)
+- [ ] **Voice notes**: record (or upload an audio file) → transcribe → saved as a note → embedded like any other note *(requested 2026-11-19)*
 - [ ] Server TTS provider (higher-quality voices), audio returned/streamed to the browser
 - [ ] Backend `SpeechToTextProvider` / `TextToSpeechProvider` interfaces (Gemini first; Whisper/ElevenLabs/local pluggable)
 - **Learn:** audio formats & encoding, file uploads, multimodal models, provider swapping for audio
