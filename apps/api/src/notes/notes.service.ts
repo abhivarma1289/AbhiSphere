@@ -1,10 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model } from 'mongoose';
 import { Note, NoteDocument } from './schemas/note.schema';
 import { CreateNoteDto } from './dto/create-note.dto';
 import { UpdateNoteDto } from './dto/update-note.dto';
 import { ListNotesQueryDto } from './dto/list-notes-query.dto';
+import {
+  EMBEDDING_PROVIDER,
+  type EmbeddingProvider,
+} from 'src/ai/providers/embedding-provider';
 
 /** Trim, drop empties and duplicates. */
 function cleanTags(tags?: string[]): string[] | undefined {
@@ -12,20 +16,51 @@ function cleanTags(tags?: string[]): string[] | undefined {
   return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
+function textForEmbedding(title: string, content: string): string {
+  return `${title}\n${content}`.trim();
+}
+
 @Injectable()
 export class NotesService {
+  private readonly logger = new Logger(NotesService.name);
+
   constructor(
     @InjectModel(Note.name) private readonly noteModel: Model<NoteDocument>,
+    @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
   ) {}
 
   async create(userId: string, dto: CreateNoteDto) {
-    return this.noteModel.create({
+    const note = await this.noteModel.create({
       userId,
       title: dto.title,
       content: dto.content ?? '',
       tags: cleanTags(dto.tags) ?? [],
       pinned: dto.pinned ?? false,
     });
+
+    // Embed AFTER the note is safely saved: if AI fails, the note is still kept (search just
+    // won't find it until a backfill). Logs the id only — never the private note text.
+    try {
+      const [vector] = await this.embeddings.embed([
+        textForEmbedding(note.title, note.content),
+      ]);
+      await this.noteModel.updateOne(
+        { _id: note._id },
+        {
+          $set: {
+            embedding: vector,
+            embeddingModel: this.embeddings.model,
+          },
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Embedding failed for note ${note._id.toString()}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    // `note` is the object from BEFORE the update, so the vector never goes to the browser.
+    return note;
   }
 
   async findAll(userId: string, query: ListNotesQueryDto) {
