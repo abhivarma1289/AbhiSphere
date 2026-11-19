@@ -90,7 +90,7 @@ function toGeminiConfig(request: ChatRequest): GenerateContentConfig {
 }
 
 /** Any error → our AiError. */
-function toAiError(error: unknown): AiError {
+export function toAiError(error: unknown): AiError {
   if (error instanceof ApiError) {
     let kind: AiErrorKind;
     if (error.status >= 500) return new AiError('unavailable', error.message);
