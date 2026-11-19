@@ -12,11 +12,14 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Fab,
   IconButton,
   LinearProgress,
   Stack,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -27,6 +30,8 @@ import type { Note, NoteInput } from "../types";
 import NoteEditor from "../components/NoteEditor";
 
 export default function NotesPage() {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -52,6 +57,11 @@ export default function NotesPage() {
     void load();
   }, [load]);
 
+  function openNew() {
+    setEditing(null);
+    setEditorOpen(true);
+  }
+
   async function handleSave(input: NoteInput) {
     if (editing) await updateNote(editing._id, input);
     else await createNote(input);
@@ -71,21 +81,17 @@ export default function NotesPage() {
   }
 
   return (
-    <Box sx={{ maxWidth: 900, mx: "auto" }}>
+    // extra bottom space on phones so the floating + never hides the last note
+    <Box sx={{ maxWidth: 900, mx: "auto", pb: { xs: 10, sm: 0 } }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="h4" fontWeight={700} sx={{ fontSize: { xs: "1.75rem", sm: "2.125rem" } }}>
           Notes
         </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => {
-            setEditing(null);
-            setEditorOpen(true);
-          }}
-        >
-          New
-        </Button>
+        {!isMobile && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openNew}>
+            New
+          </Button>
+        )}
       </Stack>
 
       {tagFilter && (
@@ -156,10 +162,28 @@ export default function NotesPage() {
         ))}
         {!loading && notes.length === 0 && (
           <Typography color="text.secondary">
-            {tagFilter ? "No notes with this tag." : "No notes yet — click New to add one."}
+            {tagFilter
+              ? "No notes with this tag."
+              : `No notes yet — tap ${isMobile ? "+" : "New"} to add one.`}
           </Typography>
         )}
       </Stack>
+
+      {/* Phones: big round "+" in thumb reach, bottom-right */}
+      {isMobile && (
+        <Fab
+          color="primary"
+          aria-label="new note"
+          onClick={openNew}
+          sx={{
+            position: "fixed",
+            right: 16,
+            bottom: "calc(16px + env(safe-area-inset-bottom))",
+          }}
+        >
+          <AddIcon />
+        </Fab>
+      )}
 
       <NoteEditor
         open={editorOpen}
