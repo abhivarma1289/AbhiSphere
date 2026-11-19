@@ -51,7 +51,7 @@ You probably already have a project (login worked before). Check each item:
 
 ### A3. Database — nothing to do
 Local MongoDB runs in Docker (`docker-compose.yml`). `apps/api/.env` already has
-`MONGO_URI=mongodb://localhost:27017/abhisphere`. No account needed until deploy.
+`MONGO_URI=mongodb://localhost:27017/abhisphere?directConnection=true`. No account needed until deploy.
 
 ### A4. GitHub — already done
 Repo `abhivarma1289/AbhiSphere` exists. Used later for CI and deploys.
@@ -147,7 +147,7 @@ We'll do each one together when we reach that step.
   4. runs the service, which **always** filters by `userId`
   It reads `apps/api/.env` via `@nestjs/config`.
 
-- **MongoDB in Docker (port 27017)** — the database. Docker runs it in an isolated **container** from the official `mongo:7` **image**, so you don't install Mongo on your Mac. Data is stored in a Docker **volume** (`mongo-data`), so it survives restarts. `docker compose down -v` would delete it.
+- **MongoDB in Docker (port 27017)** — the database. Docker runs it in an isolated **container** from the `mongodb/mongodb-atlas-local` **image** (MongoDB + Atlas Vector Search, so `$vectorSearch` works locally), so you don't install Mongo on your Mac. Data is stored in Docker **volumes** (`atlas-data`, `atlas-config`), so it survives restarts. `docker compose down -v` would delete it.
 
 - **`.env` files** — config + secrets per machine. Ignored by git. The `.env.example` files are the committed templates listing what's needed.
 
