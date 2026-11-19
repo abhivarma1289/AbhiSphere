@@ -6,8 +6,9 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { TasksModule } from './tasks/tasks.module';
+import { NotesModule } from './notes/notes.module';
 import { createValidationPipe } from './common/validation';
-import {AiModule} from './ai/ai.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import {AiModule} from './ai/ai.module';
     AiModule,
     AuthModule,
     TasksModule,
+    NotesModule,
   ],
   controllers: [AppController],
   providers: [
