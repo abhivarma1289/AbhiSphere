@@ -8,13 +8,16 @@ import { ListNotesQueryDto } from './dto/list-notes-query.dto';
 import {
   EMBEDDING_PROVIDER,
   type EmbeddingProvider,
-} from 'src/ai/providers/embedding-provider';
+} from '../ai/providers/embedding-provider';
 
 /** Trim, drop empties and duplicates. */
 function cleanTags(tags?: string[]): string[] | undefined {
   if (!tags) return undefined;
   return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
+
+/** How many notes to embed per request (providers limit batch size). */
+const BATCH_SIZE = 50;
 
 function textForEmbedding(title: string, content: string): string {
   return `${title}\n${content}`.trim();
@@ -97,6 +100,60 @@ export class NotesService {
     const res = await this.noteModel.deleteOne({ _id: id, userId });
     if (res.deletedCount === 0) throw new NotFoundException('Note not found');
     return { ok: true };
+  }
+
+  /**
+   * Gives report cards to MY notes that don't have one (or were made by another model).
+   * Embeds in batches of BATCH_SIZE — one request per batch, one DB round-trip per batch.
+   */
+  async backfillEmbeddings(
+    userId: string,
+  ): Promise<{ embedded: number; failed: number }> {
+    // $ne also matches notes where the field is missing → covers "never embedded" AND "old model"
+    const notes = await this.noteModel
+      .find({ userId, embeddingModel: { $ne: this.embeddings.model } })
+      .select('title content')
+      .lean();
+
+    if (notes.length === 0) return { embedded: 0, failed: 0 };
+
+    let embedded = 0;
+    let failed = 0;
+
+    for (let i = 0; i < notes.length; i += BATCH_SIZE) {
+      const batch = notes.slice(i, i + BATCH_SIZE);
+      try {
+        // ONE embed call for the whole batch; vectors[j] belongs to batch[j]
+        const vectors = await this.embeddings.embed(
+          batch.map((n) => textForEmbedding(n.title, n.content)),
+        );
+        // ONE database round-trip for the whole batch
+        await this.noteModel.bulkWrite(
+          batch.map((n, j) => ({
+            updateOne: {
+              filter: { _id: n._id },
+              update: {
+                $set: {
+                  embedding: vectors[j],
+                  embeddingModel: this.embeddings.model,
+                },
+              },
+            },
+          })),
+        );
+        embedded += batch.length;
+      } catch (error) {
+        // count it, log it (ids only), and CONTINUE with the next batch
+        failed += batch.length;
+        this.logger.warn(
+          `Embedding failed for batch starting with note ${batch[0]._id.toString()}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+
+    return { embedded, failed };
   }
 
   /**

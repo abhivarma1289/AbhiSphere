@@ -31,6 +31,12 @@ export class NotesController {
     return this.notes.create(req.user.uid, dto);
   }
 
+  /** Gives report cards to my notes that don't have one yet (e.g. notes saved before L2). */
+  @Post('embeddings/backfill')
+  backfill(@Req() req: AuthedRequest) {
+    return this.notes.backfillEmbeddings(req.user.uid);
+  }
+
   @Get()
   list(@Req() req: AuthedRequest, @Query() query: ListNotesQueryDto) {
     return this.notes.findAll(req.user.uid, query);
