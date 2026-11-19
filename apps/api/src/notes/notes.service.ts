@@ -38,26 +38,7 @@ export class NotesService {
       pinned: dto.pinned ?? false,
     });
 
-    // Embed AFTER the note is safely saved: if AI fails, the note is still kept (search just
-    // won't find it until a backfill). Logs the id only — never the private note text.
-    try {
-      const [vector] = await this.embeddings.embed([
-        textForEmbedding(note.title, note.content),
-      ]);
-      await this.noteModel.updateOne(
-        { _id: note._id },
-        {
-          $set: {
-            embedding: vector,
-            embeddingModel: this.embeddings.model,
-          },
-        },
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Embedding failed for note ${note._id.toString()}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    await this.embedAndStore(note._id.toString(), note.title, note.content);
 
     // `note` is the object from BEFORE the update, so the vector never goes to the browser.
     return note;
@@ -100,6 +81,15 @@ export class NotesService {
       .findOneAndUpdate({ _id: id, userId }, { $set: update }, { new: true })
       .lean();
     if (!doc) throw new NotFoundException('Note not found');
+
+    // Re-embed ONLY if the text changed. Pin/tag changes don't change the meaning,
+    // so they'd just waste a request. Use `doc` (after the update) — the request may
+    // contain only the title, but the report card needs BOTH current title and content.
+    const textChanged = dto.title !== undefined || dto.content !== undefined;
+    if (textChanged) {
+      await this.embedAndStore(doc._id.toString(), doc.title, doc.content);
+    }
+
     return doc;
   }
 
@@ -107,5 +97,26 @@ export class NotesService {
     const res = await this.noteModel.deleteOne({ _id: id, userId });
     if (res.deletedCount === 0) throw new NotFoundException('Note not found');
     return { ok: true };
+  }
+
+  /**
+   * Shared by create() and update(): make the note's report card and save it.
+   * Best-effort — if AI fails, the note itself is already saved; we just log it
+   * (by id only, never the private text) and search won't find it until a backfill.
+   */
+  private async embedAndStore(noteId: string, title: string, content: string) {
+    try {
+      const [vector] = await this.embeddings.embed([
+        textForEmbedding(title, content),
+      ]);
+      await this.noteModel.updateOne(
+        { _id: noteId },
+        { $set: { embedding: vector, embeddingModel: this.embeddings.model } },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Embedding failed for note ${noteId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }
