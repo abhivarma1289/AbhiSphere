@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -14,20 +14,28 @@ import {
   DialogTitle,
   Fab,
   IconButton,
+  InputAdornment,
   LinearProgress,
   Stack,
+  TextField,
   Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import ClearIcon from "@mui/icons-material/Clear";
+import MicIcon from "@mui/icons-material/Mic";
+import MicOffIcon from "@mui/icons-material/MicOff";
+import SearchIcon from "@mui/icons-material/Search";
 import DeleteIcon from "@mui/icons-material/Delete";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
-import { createNote, deleteNote, listNotes, updateNote } from "../api";
-import type { Note, NoteInput } from "../types";
+import { createNote, deleteNote, listNotes, searchNotes, updateNote } from "../api";
+import type { Note, NoteInput, SearchHit } from "../types";
 import NoteEditor from "../components/NoteEditor";
+import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
 
 export default function NotesPage() {
   const theme = useTheme();
@@ -39,6 +47,24 @@ export default function NotesPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Note | null>(null);
   const [toDelete, setToDelete] = useState<Note | null>(null);
+
+  // Search by meaning: `query` = what's typed, `activeQuery` = what we searched for.
+  // We search only on Enter / the search button — not per keystroke (each search = 1 AI call).
+  const [query, setQuery] = useState("");
+  const [activeQuery, setActiveQuery] = useState<string | null>(null);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+
+  // 🎤 Search by voice: the first settled sentence becomes the question → stop listening → search.
+  // `voiceDone` guards against a 2nd sentence arriving after stop() → 2nd (wasted) AI call.
+  const voiceDone = useRef(false);
+  const speech = useSpeechRecognition((finalText) => {
+    const q = finalText.trim();
+    if (!q || voiceDone.current) return;
+    voiceDone.current = true;
+    speech.stop();
+    setQuery(q);
+    void runSearch(q);
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,6 +83,41 @@ export default function NotesPage() {
     void load();
   }, [load]);
 
+  async function runSearch(q: string) {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await searchNotes(q);
+      setHits(res.items);
+      setActiveQuery(q);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Search failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function submitSearch() {
+    const q = query.trim();
+    if (q) void runSearch(q);
+    else clearSearch();
+  }
+
+  function clearSearch() {
+    setQuery("");
+    setActiveQuery(null);
+    setHits([]);
+  }
+
+  /** After a change, refresh whatever is on screen (search results or the full list). */
+  async function refresh() {
+    if (activeQuery) await runSearch(activeQuery);
+    else await load();
+  }
+
+  // What the list shows: search results while searching, otherwise all notes.
+  const visible: Note[] = activeQuery ? hits : notes;
+
   function openNew() {
     setEditing(null);
     setEditorOpen(true);
@@ -65,19 +126,19 @@ export default function NotesPage() {
   async function handleSave(input: NoteInput) {
     if (editing) await updateNote(editing._id, input);
     else await createNote(input);
-    await load();
+    await refresh();
   }
 
   async function togglePin(note: Note) {
     await updateNote(note._id, { pinned: !note.pinned });
-    await load();
+    await refresh();
   }
 
   async function confirmDelete() {
     if (!toDelete) return;
     await deleteNote(toDelete._id);
     setToDelete(null);
-    await load();
+    await refresh();
   }
 
   return (
@@ -94,7 +155,99 @@ export default function NotesPage() {
         )}
       </Stack>
 
-      {tagFilter && (
+      {/* Search by meaning — full width, Enter (or the phone's "Search" key) runs it */}
+      <Box
+        component="form"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitSearch();
+        }}
+        sx={{ mb: 2 }}
+      >
+        <TextField
+          fullWidth
+          type="search"
+          size="small"
+          placeholder={
+            speech.listening ? "Listening… ask your question" : "Search by meaning… e.g. what do I need to buy?"
+          }
+          // while listening, show the live "still guessing" words inside the box
+          value={speech.listening ? speech.interim : query}
+          onChange={(e) => setQuery(e.target.value)}
+          slotProps={{
+            htmlInput: {
+              enterKeyHint: "search",
+              maxLength: 500,
+              readOnly: speech.listening,
+              "aria-label": "Search notes by meaning",
+            },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <AutoAwesomeIcon fontSize="small" color="primary" />
+                </InputAdornment>
+              ),
+              endAdornment: (
+                <InputAdornment position="end">
+                  {!speech.listening && (query || activeQuery) && (
+                    <IconButton aria-label="clear search" onClick={clearSearch}>
+                      <ClearIcon />
+                    </IconButton>
+                  )}
+                  {speech.supported && (
+                    <IconButton
+                      aria-label={speech.listening ? "stop listening" : "search by voice"}
+                      onClick={
+                        speech.listening
+                          ? speech.stop
+                          : () => {
+                              voiceDone.current = false;
+                              speech.start("en-IN");
+                            }
+                      }
+                      color={speech.listening ? "error" : "default"}
+                    >
+                      {speech.listening ? <MicOffIcon /> : <MicIcon />}
+                    </IconButton>
+                  )}
+                  <IconButton
+                    aria-label="search"
+                    type="submit"
+                    edge="end"
+                    disabled={!query.trim() || speech.listening}
+                  >
+                    <SearchIcon />
+                  </IconButton>
+                </InputAdornment>
+              ),
+            },
+          }}
+          sx={{
+            // hide the browser's own tiny "x" in type=search (we have a bigger one)
+            "& input::-webkit-search-cancel-button": { display: "none" },
+          }}
+        />
+      </Box>
+
+      {speech.error && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {speech.error}
+        </Alert>
+      )}
+
+      {activeQuery && (
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2, flexWrap: "wrap" }} useFlexGap>
+          <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+            {hits.length} related note{hits.length === 1 ? "" : "s"} for “{activeQuery}”
+          </Typography>
+          <Button size="small" onClick={clearSearch}>
+            Show all notes
+          </Button>
+        </Stack>
+      )}
+
+      {!activeQuery && tagFilter && (
         <Box sx={{ mb: 2 }}>
           <Chip label={`#${tagFilter}`} onDelete={() => setTagFilter(null)} color="primary" />
         </Box>
@@ -104,7 +257,7 @@ export default function NotesPage() {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Stack spacing={2}>
-        {notes.map((n) => (
+        {visible.map((n) => (
           <Card key={n._id} variant="outlined">
             <CardActionArea
               onClick={() => {
@@ -142,7 +295,10 @@ export default function NotesPage() {
             <CardActions sx={{ justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 {n.tags.map((t) => (
-                  <Chip key={t} label={`#${t}`} size="small" onClick={() => setTagFilter(t)} />
+                  <Chip key={t} label={`#${t}`} size="small" onClick={() => {
+                    clearSearch();
+                    setTagFilter(t);
+                  }} />
                 ))}
               </Stack>
               <Stack direction="row">
@@ -160,9 +316,11 @@ export default function NotesPage() {
             </CardActions>
           </Card>
         ))}
-        {!loading && notes.length === 0 && (
+        {!loading && visible.length === 0 && (
           <Typography color="text.secondary">
-            {tagFilter
+            {activeQuery
+              ? "Nothing related found. Try asking in other words."
+              : tagFilter
               ? "No notes with this tag."
               : `No notes yet — tap ${isMobile ? "+" : "New"} to add one.`}
           </Typography>

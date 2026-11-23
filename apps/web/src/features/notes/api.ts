@@ -1,5 +1,5 @@
 import { getIdToken } from "../../lib/authToken";
-import type { Note, NoteInput, Paginated } from "./types";
+import type { Note, NoteInput, Paginated, SearchHit } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
@@ -38,4 +38,9 @@ export function updateNote(id: string, input: Partial<NoteInput>): Promise<Note>
 
 export function deleteNote(id: string): Promise<{ ok: boolean }> {
   return authFetch(`/notes/${id}`, { method: "DELETE" });
+}
+
+/** Search by MEANING (embeddings), not by exact words. Only returns related notes. */
+export function searchNotes(q: string, limit = 10): Promise<{ items: SearchHit[] }> {
+  return authFetch(`/notes/search?q=${encodeURIComponent(q)}&limit=${limit}`);
 }

@@ -21,3 +21,8 @@ export interface Paginated<T> {
   limit: number;
   total: number;
 }
+
+/** A semantic-search result: the note + how close it was to the question (0–1). */
+export interface SearchHit extends Note {
+  score: number;
+}

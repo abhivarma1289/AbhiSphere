@@ -28,6 +28,7 @@ const BATCH_SIZE = 50;
 /** One search result: the note fields we return + how close it was (0–1). */
 type SearchHit = Pick<Note, 'title' | 'content' | 'tags' | 'pinned'> & {
   _id: unknown;
+  createdAt: Date;
   updatedAt: Date;
   score: number;
 };
@@ -188,6 +189,7 @@ export class NotesService implements OnModuleInit {
           content: 1,
           tags: 1,
           pinned: 1,
+          createdAt: 1,
           updatedAt: 1,
           score: { $meta: 'vectorSearchScore' },
         },
