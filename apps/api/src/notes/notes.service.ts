@@ -1,4 +1,10 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model } from 'mongoose';
 import { Note, NoteDocument } from './schemas/note.schema';
@@ -19,18 +25,77 @@ function cleanTags(tags?: string[]): string[] | undefined {
 /** How many notes to embed per request (providers limit batch size). */
 const BATCH_SIZE = 50;
 
+/** One search result: the note fields we return + how close it was (0–1). */
+type SearchHit = Pick<Note, 'title' | 'content' | 'tags' | 'pinned'> & {
+  _id: unknown;
+  updatedAt: Date;
+  score: number;
+};
+
+/** Name of the Atlas vector search index on the notes collection. */
+const VECTOR_INDEX = 'notes_vector_index';
+
+/**
+ * Below this score a note is "not really related" — don't show it.
+ * Mongo's score = (1 + cosine) / 2, so 0.8 here ≈ 0.6 cosine. Tune it with real notes.
+ */
+const MIN_SCORE = 0.8;
+
 function textForEmbedding(title: string, content: string): string {
   return `${title}\n${content}`.trim();
 }
 
 @Injectable()
-export class NotesService {
+export class NotesService implements OnModuleInit {
   private readonly logger = new Logger(NotesService.name);
 
   constructor(
     @InjectModel(Note.name) private readonly noteModel: Model<NoteDocument>,
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
   ) {}
+
+  /**
+   * Runs once when the API starts: make sure the vector index exists.
+   * Must NEVER crash startup — if it fails, CRUD still works, only search won't.
+   */
+  async onModuleInit() {
+    // The raw MongoDB collection behind the Mongoose model (same `col` as in playground 08)
+    const col = this.noteModel.collection;
+    const dims = this.embeddings.dimensions; // from .env via the provider — index and vectors always match
+
+    // ONE try around everything: if anything fails, warn and keep the API running.
+    try {
+      const existing = await col.listSearchIndexes(VECTOR_INDEX).toArray();
+      if (existing.length > 0) {
+        this.logger.log(`Vector index "${VECTOR_INDEX}" already exists.`);
+        return;
+      }
+
+      // Not waiting for READY: Mongo builds it in the background, startup stays fast.
+      await col.createSearchIndex({
+        name: VECTOR_INDEX,
+        type: 'vectorSearch',
+        definition: {
+          fields: [
+            {
+              type: 'vector',
+              path: 'embedding',
+              numDimensions: dims,
+              similarity: 'cosine',
+            },
+            { type: 'filter', path: 'userId' }, // lets every search stay inside ONE user's notes
+          ],
+        },
+      });
+      this.logger.log(`Created vector index "${VECTOR_INDEX}" (${dims} dims).`);
+    } catch (error) {
+      this.logger.warn(
+        `Could not ensure vector index "${VECTOR_INDEX}": ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
 
   async create(userId: string, dto: CreateNoteDto) {
     const note = await this.noteModel.create({
@@ -94,6 +159,44 @@ export class NotesService {
     }
 
     return doc;
+  }
+
+  /**
+   * Search MY notes by meaning: question → report card → nearest notes.
+   */
+  async search(userId: string, q: string, limit: number) {
+    // 1) The QUESTION gets a report card too — from the SAME provider/model as the notes,
+    //    otherwise the two cards aren't comparable. AI errors bubble up → AiErrorFilter → 429/503.
+    const [queryVector] = await this.embeddings.embed([q]);
+
+    // 2) Ask Mongo for the notes whose cards are closest to the question's card.
+    const results = await this.noteModel.aggregate<SearchHit>([
+      {
+        $vectorSearch: {
+          index: VECTOR_INDEX,
+          path: 'embedding',
+          queryVector,
+          numCandidates: limit * 10, // look at 10x more than we return → better quality
+          limit,
+          filter: { userId }, // 🔒 ONLY my notes. userId comes from the verified token.
+        },
+      },
+      {
+        // aggregate() ignores select:false → list fields explicitly, WITHOUT `embedding`.
+        $project: {
+          title: 1,
+          content: 1,
+          tags: 1,
+          pinned: 1,
+          updatedAt: 1,
+          score: { $meta: 'vectorSearchScore' },
+        },
+      },
+    ]);
+
+    // 3) Vector search ALWAYS returns the "closest" notes, even for nonsense questions.
+    //    Keep only the ones that are actually related.
+    return { items: results.filter((r) => r.score >= MIN_SCORE) };
   }
 
   async remove(userId: string, id: string) {

@@ -16,6 +16,7 @@ import { NotesService } from './notes.service';
 import { CreateNoteDto } from './dto/create-note.dto';
 import { UpdateNoteDto } from './dto/update-note.dto';
 import { ListNotesQueryDto } from './dto/list-notes-query.dto';
+import { SearchNotesQueryDto } from './dto/search-notes-query.dto';
 
 /** AuthMiddleware puts the verified Firebase user on the request. (A @CurrentUser() decorator comes in step 0.2.) */
 type AuthedRequest = Request & { user: { uid: string } };
@@ -40,6 +41,15 @@ export class NotesController {
   @Get()
   list(@Req() req: AuthedRequest, @Query() query: ListNotesQueryDto) {
     return this.notes.findAll(req.user.uid, query);
+  }
+
+  /**
+   * Search by MEANING. Must be declared BEFORE @Get(':id') —
+   * otherwise Nest would treat "search" as an :id.
+   */
+  @Get('search')
+  search(@Req() req: AuthedRequest, @Query() query: SearchNotesQueryDto) {
+    return this.notes.search(req.user.uid, query.q, query.limit ?? 5);
   }
 
   @Get(':id')
