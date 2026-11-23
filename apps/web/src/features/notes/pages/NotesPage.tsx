@@ -15,6 +15,8 @@ import {
   Fab,
   IconButton,
   InputAdornment,
+  Menu,
+  MenuItem,
   LinearProgress,
   Stack,
   TextField,
@@ -25,6 +27,7 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import ClearIcon from "@mui/icons-material/Clear";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
@@ -36,6 +39,7 @@ import { createNote, deleteNote, listNotes, searchNotes, updateNote } from "../a
 import type { Note, NoteInput, SearchHit } from "../types";
 import NoteEditor from "../components/NoteEditor";
 import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
+import { SPEECH_LANGS, speechLangLabel, useSpeechLang } from "../../voice/speech-langs";
 
 export default function NotesPage() {
   const theme = useTheme();
@@ -54,8 +58,13 @@ export default function NotesPage() {
   const [activeQuery, setActiveQuery] = useState<string | null>(null);
   const [hits, setHits] = useState<SearchHit[]>([]);
 
-  // 🎤 Search by voice: the first settled sentence becomes the question → stop listening → search.
-  // `voiceDone` guards against a 2nd sentence arriving after stop() → 2nd (wasted) AI call.
+  // 🎤 Search by voice: the first settled sentence goes INTO the box, then we stop listening.
+  // We do NOT search right away — speech is often mis-heard, so you check/fix the words first,
+  // then tap 🔍 (no AI call wasted on a wrong question).
+  // `voiceDone` ignores a 2nd sentence that can arrive after stop().
+  const [speechLang, setSpeechLang] = useSpeechLang(); // remembered, shared with the AI page
+  const [langMenu, setLangMenu] = useState<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const voiceDone = useRef(false);
   const speech = useSpeechRecognition((finalText) => {
     const q = finalText.trim();
@@ -63,7 +72,7 @@ export default function NotesPage() {
     voiceDone.current = true;
     speech.stop();
     setQuery(q);
-    void runSearch(q);
+    inputRef.current?.focus(); // ready to edit
   });
 
   const load = useCallback(async () => {
@@ -174,6 +183,7 @@ export default function NotesPage() {
           }
           // while listening, show the live "still guessing" words inside the box
           value={speech.listening ? speech.interim : query}
+          inputRef={inputRef}
           onChange={(e) => setQuery(e.target.value)}
           slotProps={{
             htmlInput: {
@@ -203,7 +213,7 @@ export default function NotesPage() {
                           ? speech.stop
                           : () => {
                               voiceDone.current = false;
-                              speech.start("en-IN");
+                              speech.start(speechLang);
                             }
                       }
                       color={speech.listening ? "error" : "default"}
@@ -229,6 +239,36 @@ export default function NotesPage() {
           }}
         />
       </Box>
+
+      {/* Which language you speak — wrong language = wrong words */}
+      {speech.supported && (
+        <Box sx={{ mt: -1.5, mb: 1.5 }}>
+          <Button
+            size="small"
+            color="inherit"
+            onClick={(e) => setLangMenu(e.currentTarget)}
+            endIcon={<ArrowDropDownIcon />}
+            disabled={speech.listening}
+            sx={{ color: "text.secondary", textTransform: "none", minHeight: 36 }}
+          >
+            🎤 I speak: {speechLangLabel(speechLang)}
+          </Button>
+          <Menu anchorEl={langMenu} open={!!langMenu} onClose={() => setLangMenu(null)}>
+            {SPEECH_LANGS.map((l) => (
+              <MenuItem
+                key={l.value}
+                selected={l.value === speechLang}
+                onClick={() => {
+                  setSpeechLang(l.value);
+                  setLangMenu(null);
+                }}
+              >
+                {l.label}
+              </MenuItem>
+            ))}
+          </Menu>
+        </Box>
+      )}
 
       {speech.error && (
         <Alert severity="warning" sx={{ mb: 2 }}>

@@ -20,6 +20,7 @@ import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import ReactMarkdown from "react-markdown";
 import { streamTransform } from "../api";
 import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
+import { SPEECH_LANGS, useSpeechLang } from "../../voice/speech-langs";
 import { useSpeechSynthesis } from "../../voice/useSpeechSynthesis";
 
 // Must match the backend's OPERATION_INSTRUCTIONS / TONES keys (the API validates them).
@@ -42,15 +43,6 @@ const LANGUAGES = [
   "Gujarati", "Spanish", "French", "German", "Japanese", "Chinese", "Arabic",
 ];
 
-// Language the user SPEAKS in (BCP-47 codes the browser understands).
-const SPEECH_LANGS = [
-  { value: "en-IN", label: "English (India)" },
-  { value: "en-US", label: "English (US)" },
-  { value: "te-IN", label: "Telugu" },
-  { value: "hi-IN", label: "Hindi" },
-  { value: "ta-IN", label: "Tamil" },
-];
-
 // Translate target name → voice language code, so a Telugu answer is read in a Telugu voice.
 const LANGUAGE_CODES: Record<string, string> = {
   English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN", Tamil: "ta-IN", Kannada: "kn-IN",
@@ -70,7 +62,7 @@ export default function AiAssistantPage() {
   const [error, setError] = useState("");
 
   // 🎤 Voice input: each settled sentence is appended to the text box.
-  const [speechLang, setSpeechLang] = useState("en-IN");
+  const [speechLang, setSpeechLang] = useSpeechLang(); // remembered, shared with Notes search
   const voiceOut = useSpeechSynthesis();
   const speech = useSpeechRecognition((finalText) =>
     setText((prev) => (prev ? `${prev.trimEnd()} ${finalText.trim()}` : finalText.trim())),
