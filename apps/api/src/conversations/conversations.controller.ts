@@ -1,0 +1,113 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Logger,
+  Param,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { ParseObjectIdPipe } from '@nestjs/mongoose';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { AiError } from '../ai/providers/chat-provider';
+import { ERROR_MAP } from '../ai/ai-error.filter';
+import { ConversationsService } from './conversations.service';
+import { SendMessageDto } from './dto/send-message.dto';
+
+/** AuthMiddleware puts the verified Firebase user on the request. */
+type AuthedRequest = Request & { user: { uid: string } };
+
+@ApiTags('conversations')
+@ApiBearerAuth('firebase')
+@Controller('conversations')
+export class ConversationsController {
+  private readonly logger = new Logger('Chat');
+
+  constructor(private readonly conversations: ConversationsService) {}
+
+  @Get()
+  list(@Req() req: AuthedRequest) {
+    return this.conversations.list(req.user.uid);
+  }
+
+  @Get(':id')
+  get(@Req() req: AuthedRequest, @Param('id', ParseObjectIdPipe) id: string) {
+    return this.conversations.findOne(req.user.uid, id);
+  }
+
+  /** Delete ALL my conversations. Declared before ':id' routes on purpose. */
+  @Delete()
+  removeAll(@Req() req: AuthedRequest) {
+    return this.conversations.removeAll(req.user.uid);
+  }
+
+  @Delete(':id')
+  remove(
+    @Req() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    return this.conversations.remove(req.user.uid, id);
+  }
+
+  /**
+   * Send a message and stream the reply (SSE).
+   * Events: `meta` {conversationId, title} → many `chunk` {text} → `done` | `error`.
+   * No conversationId in the body = start a new chat (its id arrives in `meta`).
+   */
+  @Post('messages/stream')
+  async sendMessage(
+    @Req() req: AuthedRequest,
+    @Body() dto: SendMessageDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    const userId = req.user.uid;
+
+    // BEFORE the stream: save my message. A wrong id → normal 404 JSON response.
+    const conversation = await this.conversations.addUserMessage(
+      userId,
+      dto.conversationId,
+      dto.message,
+    );
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    let clientGone = false;
+    res.on('close', () => {
+      clientGone = true;
+    });
+    const send = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    // Tell the browser which chat this is (important for a NEW chat)
+    send('meta', {
+      conversationId: conversation._id.toString(),
+      title: conversation.title,
+    });
+
+    try {
+      for await (const piece of this.conversations.streamReply(
+        userId,
+        conversation,
+      )) {
+        if (clientGone) break; // user tapped Stop → generator's `finally` saves the partial reply
+        send('chunk', { text: piece });
+      }
+      if (!clientGone) send('done', {});
+    } catch (error) {
+      this.logger.error(
+        `Chat stream failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      const kind = error instanceof AiError ? error.kind : 'unknown';
+      send('error', { error: kind, message: ERROR_MAP[kind].message });
+    } finally {
+      res.end();
+    }
+  }
+}

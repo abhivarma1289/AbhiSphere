@@ -56,8 +56,9 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [x] Switch Docker Mongo → Atlas Local (`mongodb/mongodb-atlas-local:8`)
 - [x] Playground: embeddings + cosine (07), vector index + `$vectorSearch` + user filter (08)
 - [x] Notes CRUD (API + page) — plumbing base for search
-- [ ] `EmbeddingProvider` interface + Gemini adapter (same pattern as `ChatProvider`)
-- [ ] Embed notes on create/update; "search by meaning" (`GET /notes/search?q=`, user filter + score threshold)
+- [x] `EmbeddingProvider` interface + Gemini adapter (same pattern as `ChatProvider`)
+- [x] Embed notes on create/update + backfill; "search by meaning" (`GET /notes/search?q=`, user filter + score threshold)
+- [x] Notes page: search box (type or 🎤 voice, shared remembered speech language)
 - **Learn:** embeddings, vector dimensions, cosine similarity, ANN indexes, re-embedding on change
 
 ### L3 — RAG ("Ask my notes & documents")

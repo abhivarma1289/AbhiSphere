@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { TasksModule } from './tasks/tasks.module';
 import { NotesModule } from './notes/notes.module';
+import { ConversationsModule } from './conversations/conversations.module';
 import { createValidationPipe } from './common/validation';
 import { AiModule } from './ai/ai.module';
 
@@ -18,6 +19,7 @@ import { AiModule } from './ai/ai.module';
     AuthModule,
     TasksModule,
     NotesModule,
+    ConversationsModule,
   ],
   controllers: [AppController],
   providers: [
