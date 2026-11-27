@@ -14,6 +14,7 @@ import NotesPage from "./features/notes/pages/NotesPage";
 import MeetingsPage from "./features/meetings/pages/MeetingsPage";
 import ExpensesPage from "./features/expenses/pages/ExpensesPage";
 import AiAssistantPage from "./features/ai/pages/AiAssistantPage";
+import ChatPage from "./features/chat/pages/ChatPage";
 import HomePage from "./features/home/HomePage";
 
 
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="/dashboard/notes" element={<NotesPage />} />
               <Route path="/dashboard/meetings" element={<MeetingsPage />} />
               <Route path="/dashboard/expenses" element={<ExpensesPage />} />
+              <Route path="/dashboard/chat" element={<ChatPage />} />
               <Route path="/dashboard/ai" element={<AiAssistantPage />} />
             </Route>
           </Route>

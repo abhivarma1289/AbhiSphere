@@ -14,14 +14,28 @@ export interface StreamHandlers {
   onChunk: (text: string) => void; // a new piece arrived → page appends it
   onDone: () => void; // server sent `event: done`
   onError: (message: string) => void; // any failure, as a user-friendly message
+  onMeta?: (data: Record<string, unknown>) => void; // optional `event: meta` (chat sends its id)
 }
 
 /**
  * POST /ai/transform/stream and read the SSE response piece by piece.
  * `signal` comes from an AbortController in the page — the Stop button calls abort().
  */
-export async function streamTransform(
+export function streamTransform(
   input: TransformInput,
+  handlers: StreamHandlers,
+  signal: AbortSignal,
+): Promise<void> {
+  return streamSse("/ai/transform/stream", input, handlers, signal);
+}
+
+/**
+ * Generic: POST `body` to an SSE endpoint and dispatch its events to `handlers`.
+ * Used by the AI tools (transform) and by the chat.
+ */
+export async function streamSse(
+  path: string,
+  body: unknown,
   handlers: StreamHandlers,
   signal: AbortSignal,
 ): Promise<void> {
@@ -29,13 +43,13 @@ export async function streamTransform(
 
   try {
     // 1. Send the request. `signal` lets the Stop button cancel it.
-    const res = await fetch(`${API_URL}/ai/transform/stream`, {
+    const res = await fetch(`${API_URL}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify(body),
       signal,
     });
 
@@ -95,7 +109,7 @@ function handleEvent(raw: string, handlers: StreamHandlers): void {
     else if (line.startsWith("data: ")) dataText = line.slice("data: ".length);
   }
 
-  let data: { text?: string; message?: string };
+  let data: { text?: string; message?: string } & Record<string, unknown>;
   try {
     data = JSON.parse(dataText || "{}");
   } catch {
@@ -103,6 +117,9 @@ function handleEvent(raw: string, handlers: StreamHandlers): void {
   }
 
   switch (eventName) {
+    case "meta":
+      handlers.onMeta?.(data);
+      break;
     case "chunk":
       if (data.text) handlers.onChunk(data.text);
       break;

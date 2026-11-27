@@ -4,11 +4,13 @@ import { getAuth } from "firebase/auth";
 import ChecklistIcon from "@mui/icons-material/Checklist";
 import StickyNote2Icon from "@mui/icons-material/StickyNote2";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import ForumIcon from "@mui/icons-material/Forum";
 import EventNoteIcon from "@mui/icons-material/EventNote";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 
 const TILES = [
-  { to: "/dashboard/ai", label: "AI Assistant", hint: "Type or speak", icon: AutoAwesomeIcon },
+  { to: "/dashboard/chat", label: "AI Chat", hint: "Talk & remember", icon: ForumIcon },
+  { to: "/dashboard/ai", label: "AI Tools", hint: "Summarize, translate", icon: AutoAwesomeIcon },
   { to: "/dashboard/notes", label: "Notes", hint: "Write & find", icon: StickyNote2Icon },
   { to: "/dashboard/tasks", label: "Tasks", hint: "To-dos", icon: ChecklistIcon },
   { to: "/dashboard/meetings", label: "Meetings", hint: "Coming soon", icon: EventNoteIcon },
