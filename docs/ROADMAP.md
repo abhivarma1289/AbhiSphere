@@ -43,12 +43,14 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [ ] `SpeechToText` / `TextToSpeech` interfaces on the frontend (browser = first implementation)
 - **Learn:** voice pipeline (STT → LLM → TTS), browser speech APIs, mic permissions (https/localhost), streaming audio UX
 
-### L1.5 — Conversations & memory (requested 2026-11-17, parked — do after L2)
-- [ ] Turn the one-shot AI Assistant into a chat: send full history as `messages[]` each turn
-- [ ] Store conversations in Mongo **per user (uid)**; list / open / continue (streaming)
-- [ ] 🗑 Delete a conversation + delete all — real delete from the DB, not just hidden
-- [ ] "New chat" button + conversation sidebar; auto-generated titles (cheap model call)
-- [ ] Context-window strategy: keep last N messages and/or summarize older ones
+### L1.5 — Conversations & memory (requested 2026-11-17)
+- [x] Turn the one-shot AI Assistant into a chat: send full history as `messages[]` each turn
+- [x] Store conversations in Mongo **per user (uid)**; list / open / continue (streaming)
+- [x] 🗑 Delete a conversation + delete all — real delete from the DB, not just hidden
+- [x] "New chat" button + conversation sidebar
+- [ ] Auto-generated titles (cheap model call) — titles are the first words for now
+- [x] Context-window strategy: keep last N (20) messages
+- [ ] Summarize older messages instead of dropping them
 - **Learn:** LLMs are stateless (history is re-sent every turn), growing token cost per turn, context-window limits, truncation vs summarization, titles via a small model
 - **Why before L3:** RAG ("ask my notes") and agents are chats underneath — they plug into this layer
 
