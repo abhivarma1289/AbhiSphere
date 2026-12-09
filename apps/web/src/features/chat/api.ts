@@ -5,10 +5,17 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 export type ChatRole = "user" | "assistant";
 
+/** A note the AI was given for an answer ("Use my notes"), shown as [1], [2]… */
+export interface MessageSource {
+  noteId: string;
+  title: string;
+}
+
 export interface ChatMessage {
   role: ChatRole;
   content: string;
   createdAt?: string;
+  sources?: MessageSource[];
 }
 
 /** A chat in the list (no messages — those load when you open it). */
@@ -62,7 +69,7 @@ export function deleteAllConversations(): Promise<{ deleted: number }> {
  * No conversationId = new chat; its id arrives via handlers.onMeta.
  */
 export function streamChatMessage(
-  body: { conversationId?: string; message: string },
+  body: { conversationId?: string; message: string; useNotes?: boolean },
   handlers: StreamHandlers,
   signal: AbortSignal,
 ): Promise<void> {

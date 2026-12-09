@@ -2,6 +2,17 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import type { ChatRole } from '../../ai/providers/chat-provider';
 
+/** A note the AI used for an answer (RAG). Only id + title — not the text. */
+@Schema({ _id: false })
+export class MessageSource {
+  @Prop({ required: true })
+  noteId: string;
+
+  @Prop({ required: true })
+  title: string;
+}
+export const MessageSourceSchema = SchemaFactory.createForClass(MessageSource);
+
 /** One message inside a conversation (stored INSIDE the conversation document). */
 @Schema({ _id: false })
 export class StoredMessage {
@@ -13,6 +24,10 @@ export class StoredMessage {
 
   @Prop({ default: () => new Date() })
   createdAt: Date;
+
+  /** Assistant replies made with "Use my notes": the notes it was given, as [1], [2]… */
+  @Prop({ type: [MessageSourceSchema], default: undefined })
+  sources?: MessageSource[];
 }
 export const StoredMessageSchema = SchemaFactory.createForClass(StoredMessage);
 

@@ -28,6 +28,10 @@ export function listNotes(tag?: string): Promise<Paginated<Note>> {
   return authFetch(`/notes${qs}`);
 }
 
+export function getNote(id: string): Promise<Note> {
+  return authFetch(`/notes/${id}`);
+}
+
 export function createNote(input: NoteInput): Promise<Note> {
   return authFetch("/notes", { method: "POST", body: JSON.stringify(input) });
 }

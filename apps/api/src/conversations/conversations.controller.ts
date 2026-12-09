@@ -72,6 +72,11 @@ export class ConversationsController {
       dto.message,
     );
 
+    // RAG: find my related notes BEFORE streaming (an AI error here → normal error response)
+    const sources = dto.useNotes
+      ? await this.conversations.findSources(userId, dto.message)
+      : null;
+
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -91,10 +96,18 @@ export class ConversationsController {
       title: conversation.title,
     });
 
+    // Show the sources in the browser right away (titles + ids, not the full text)
+    if (sources) {
+      send('sources', {
+        sources: sources.map((s) => ({ noteId: s.noteId, title: s.title })),
+      });
+    }
+
     try {
       for await (const piece of this.conversations.streamReply(
         userId,
         conversation,
+        sources,
       )) {
         if (clientGone) break; // user tapped Stop → generator's `finally` saves the partial reply
         send('chunk', { text: piece });

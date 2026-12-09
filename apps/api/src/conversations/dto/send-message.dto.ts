@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsMongoId,
   IsNotEmpty,
   IsOptional,
@@ -14,6 +15,14 @@ export class SendMessageDto {
   @IsOptional()
   @IsMongoId()
   conversationId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'RAG: search my notes and answer from them (with [1] citations)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  useNotes?: boolean;
 
   @ApiProperty({ example: 'My name is Abhi and I love biryani.' })
   @IsString()

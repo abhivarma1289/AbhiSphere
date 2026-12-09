@@ -26,6 +26,8 @@ import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
 import StopIcon from "@mui/icons-material/Stop";
 import ReactMarkdown from "react-markdown";
+import { useNavigate } from "react-router-dom";
+import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import {
   deleteAllConversations,
   deleteConversation,
@@ -57,6 +59,26 @@ export default function ChatPage() {
   const [error, setError] = useState("");
   const [listOpen, setListOpen] = useState(false); // phone: chat list drawer
   const [toDelete, setToDelete] = useState<ConversationSummary | "all" | null>(null);
+  const navigate = useNavigate();
+
+  // 📚 RAG switch — remembered on this device (a convenience, so localStorage is fine)
+  const [useNotes, setUseNotes] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("abhisphere.chat.useNotes") === "1";
+    } catch {
+      return false;
+    }
+  });
+  function toggleUseNotes() {
+    setUseNotes((on) => {
+      try {
+        localStorage.setItem("abhisphere.chat.useNotes", on ? "0" : "1");
+      } catch {
+        /* fine — just not remembered */
+      }
+      return !on;
+    });
+  }
 
   const controllerRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -124,7 +146,7 @@ export default function ChatPage() {
     controllerRef.current = controller;
 
     await streamChatMessage(
-      { conversationId: activeId ?? undefined, message },
+      { conversationId: activeId ?? undefined, message, useNotes },
       {
         onMeta: (data) => {
           if (typeof data.conversationId === "string") setActiveId(data.conversationId);
@@ -136,6 +158,17 @@ export default function ChatPage() {
             copy[copy.length - 1] = { ...last, content: last.content + piece };
             return copy;
           }),
+        onEvent: (name, data) => {
+          // RAG: which notes the AI was given → chips under the (still empty) AI bubble
+          if (name === "sources" && Array.isArray(data.sources)) {
+            const sources = data.sources as ChatMessage["sources"];
+            setMessages((prev) => {
+              const copy = [...prev];
+              copy[copy.length - 1] = { ...copy[copy.length - 1], sources };
+              return copy;
+            });
+          }
+        },
         onDone: () => {},
         onError: (msg) => {
           setError(msg);
@@ -282,6 +315,22 @@ export default function ChatPage() {
                       ) : (
                         <ReactMarkdown>{m.content}</ReactMarkdown>
                       )}
+                      {/* RAG sources: [1] Note title — tap to open the note */}
+                      {!mine && m.sources && m.sources.length > 0 && (
+                        <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1 }}>
+                          {m.sources.map((s, n) => (
+                            <Chip
+                              key={s.noteId}
+                              size="small"
+                              variant="outlined"
+                              icon={<MenuBookOutlinedIcon />}
+                              label={`[${n + 1}] ${s.title}`}
+                              onClick={() => navigate(`/dashboard/notes?open=${s.noteId}`)}
+                              sx={{ maxWidth: "100%" }}
+                            />
+                          ))}
+                        </Stack>
+                      )}
                     </Box>
                   </Box>
                 );
@@ -311,6 +360,15 @@ export default function ChatPage() {
           }}
           sx={{ pt: 1, pb: "env(safe-area-inset-bottom)" }}
         >
+          <Chip
+            icon={<MenuBookOutlinedIcon />}
+            label={useNotes ? "Using my notes" : "Use my notes"}
+            color={useNotes ? "primary" : "default"}
+            variant={useNotes ? "filled" : "outlined"}
+            onClick={toggleUseNotes}
+            aria-pressed={useNotes}
+            sx={{ mb: 1, minHeight: 36 }}
+          />
           <TextField
             fullWidth
             multiline

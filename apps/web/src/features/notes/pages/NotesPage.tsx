@@ -35,7 +35,8 @@ import SearchIcon from "@mui/icons-material/Search";
 import DeleteIcon from "@mui/icons-material/Delete";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
-import { createNote, deleteNote, listNotes, searchNotes, updateNote } from "../api";
+import { useSearchParams } from "react-router-dom";
+import { createNote, deleteNote, getNote, listNotes, searchNotes, updateNote } from "../api";
 import type { Note, NoteInput, SearchHit } from "../types";
 import NoteEditor from "../components/NoteEditor";
 import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
@@ -91,6 +92,20 @@ export default function NotesPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // /dashboard/notes?open=<id> → open that note (e.g. tapped a [1] source chip in AI Chat)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = searchParams.get("open");
+  useEffect(() => {
+    if (!openId) return;
+    getNote(openId)
+      .then((n) => {
+        setEditing(n);
+        setEditorOpen(true);
+      })
+      .catch(() => setError("That note no longer exists."))
+      .finally(() => setSearchParams({}, { replace: true }));
+  }, [openId, setSearchParams]);
 
   async function runSearch(q: string) {
     setLoading(true);

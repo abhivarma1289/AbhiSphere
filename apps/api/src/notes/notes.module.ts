@@ -12,5 +12,6 @@ import { AiModule } from '../ai/ai.module';
   ],
   controllers: [NotesController],
   providers: [NotesService],
+  exports: [NotesService], // ConversationsModule uses search() for RAG
 })
 export class NotesModule {}

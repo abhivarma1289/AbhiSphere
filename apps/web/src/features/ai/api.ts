@@ -15,6 +15,7 @@ export interface StreamHandlers {
   onDone: () => void; // server sent `event: done`
   onError: (message: string) => void; // any failure, as a user-friendly message
   onMeta?: (data: Record<string, unknown>) => void; // optional `event: meta` (chat sends its id)
+  onEvent?: (name: string, data: Record<string, unknown>) => void; // any other event (e.g. `sources`)
 }
 
 /**
@@ -129,6 +130,8 @@ function handleEvent(raw: string, handlers: StreamHandlers): void {
     case "error": // MID-stream failure (e.g. Gemini 429) — status was already 200
       handlers.onError(data.message ?? "Something went wrong.");
       break;
+    default:
+      handlers.onEvent?.(eventName, data);
   }
 }
 
