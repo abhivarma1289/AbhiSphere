@@ -8,10 +8,15 @@ import {
   Put,
   Query,
   Req,
+  BadRequestException,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
 import type { Request } from 'express';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { MAX_UPLOAD_BYTES } from './text-extraction';
 import { NotesService } from './notes.service';
 import { CreateNoteDto } from './dto/create-note.dto';
 import { UpdateNoteDto } from './dto/update-note.dto';
@@ -30,6 +35,41 @@ export class NotesController {
   @Post()
   create(@Req() req: AuthedRequest, @Body() dto: CreateNoteDto) {
     return this.notes.create(req.user.uid, dto);
+  }
+
+  /**
+   * Upload a document (PDF, DOCX, TXT, MD) → saved as a note + searchable chunks.
+   * multipart/form-data with a field named "file". Max 10 MB.
+   */
+  @Post('upload')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+    }),
+  )
+  upload(
+    @Req() req: AuthedRequest,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    if (!file)
+      throw new BadRequestException('Attach a file in the "file" field.');
+    return this.notes.uploadDocument(req.user.uid, file);
+  }
+
+  /** Retry indexing an uploaded document (e.g. after hitting the AI rate limit). */
+  @Post(':id/reindex')
+  reindex(
+    @Req() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    return this.notes.reindexDocument(req.user.uid, id);
   }
 
   /** Gives report cards to my notes that don't have one yet (e.g. notes saved before L2). */

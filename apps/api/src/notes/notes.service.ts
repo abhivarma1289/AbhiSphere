@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   Logger,
@@ -6,8 +7,15 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { Collection, FilterQuery, Model } from 'mongoose';
 import { Note, NoteDocument } from './schemas/note.schema';
+import { NoteChunk, NoteChunkDocument } from './schemas/note-chunk.schema';
+import { chunkText } from './chunking';
+import {
+  extractText,
+  titleFromFileName,
+  type UploadedFileLike,
+} from './text-extraction';
 import { CreateNoteDto } from './dto/create-note.dto';
 import { UpdateNoteDto } from './dto/update-note.dto';
 import { ListNotesQueryDto } from './dto/list-notes-query.dto';
@@ -36,6 +44,12 @@ type SearchHit = Pick<Note, 'title' | 'content' | 'tags' | 'pinned'> & {
 /** Name of the Atlas vector search index on the notes collection. */
 const VECTOR_INDEX = 'notes_vector_index';
 
+/** Same kind of index, on the chunks of uploaded documents. */
+const CHUNK_VECTOR_INDEX = 'note_chunks_vector_index';
+
+/** Max characters per document chunk (~ a few paragraphs). */
+const CHUNK_MAX_CHARS = 1000;
+
 /**
  * Below this score a note is "not really related" — don't show it.
  * Mongo's score = (1 + cosine) / 2, so 0.8 here ≈ 0.6 cosine. Tune it with real notes.
@@ -52,6 +66,8 @@ export class NotesService implements OnModuleInit {
 
   constructor(
     @InjectModel(Note.name) private readonly noteModel: Model<NoteDocument>,
+    @InjectModel(NoteChunk.name)
+    private readonly chunkModel: Model<NoteChunkDocument>,
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
   ) {}
 
@@ -60,21 +76,29 @@ export class NotesService implements OnModuleInit {
    * Must NEVER crash startup — if it fails, CRUD still works, only search won't.
    */
   async onModuleInit() {
-    // The raw MongoDB collection behind the Mongoose model (same `col` as in playground 08)
-    const col = this.noteModel.collection;
+    // Same index for notes AND for document chunks (both have embedding + userId).
+    await this.ensureVectorIndex(this.noteModel.collection, VECTOR_INDEX);
+    await this.ensureVectorIndex(
+      this.chunkModel.collection,
+      CHUNK_VECTOR_INDEX,
+    );
+  }
+
+  /** Your onModuleInit logic, reused for any collection. Never crashes startup. */
+  private async ensureVectorIndex(col: Collection, name: string) {
     const dims = this.embeddings.dimensions; // from .env via the provider — index and vectors always match
 
     // ONE try around everything: if anything fails, warn and keep the API running.
     try {
-      const existing = await col.listSearchIndexes(VECTOR_INDEX).toArray();
+      const existing = await col.listSearchIndexes(name).toArray();
       if (existing.length > 0) {
-        this.logger.log(`Vector index "${VECTOR_INDEX}" already exists.`);
+        this.logger.log(`Vector index "${name}" already exists.`);
         return;
       }
 
       // Not waiting for READY: Mongo builds it in the background, startup stays fast.
       await col.createSearchIndex({
-        name: VECTOR_INDEX,
+        name,
         type: 'vectorSearch',
         definition: {
           fields: [
@@ -84,14 +108,14 @@ export class NotesService implements OnModuleInit {
               numDimensions: dims,
               similarity: 'cosine',
             },
-            { type: 'filter', path: 'userId' }, // lets every search stay inside ONE user's notes
+            { type: 'filter', path: 'userId' }, // lets every search stay inside ONE user's data
           ],
         },
       });
-      this.logger.log(`Created vector index "${VECTOR_INDEX}" (${dims} dims).`);
+      this.logger.log(`Created vector index "${name}" (${dims} dims).`);
     } catch (error) {
       this.logger.warn(
-        `Could not ensure vector index "${VECTOR_INDEX}": ${
+        `Could not ensure vector index "${name}": ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
@@ -155,7 +179,10 @@ export class NotesService implements OnModuleInit {
     // so they'd just waste a request. Use `doc` (after the update) — the request may
     // contain only the title, but the report card needs BOTH current title and content.
     const textChanged = dto.title !== undefined || dto.content !== undefined;
-    if (textChanged) {
+    if (textChanged && doc.source) {
+      // uploaded document: its chunks describe the OLD text → replace them
+      await this.replaceChunks(userId, doc._id.toString(), doc.content);
+    } else if (textChanged) {
       await this.embedAndStore(doc._id.toString(), doc.title, doc.content);
     }
 
@@ -204,6 +231,8 @@ export class NotesService implements OnModuleInit {
   async remove(userId: string, id: string) {
     const res = await this.noteModel.deleteOne({ _id: id, userId });
     if (res.deletedCount === 0) throw new NotFoundException('Note not found');
+    // a deleted document must not stay searchable through its chunks
+    await this.chunkModel.deleteMany({ userId, noteId: id });
     return { ok: true };
   }
 
@@ -216,7 +245,11 @@ export class NotesService implements OnModuleInit {
   ): Promise<{ embedded: number; failed: number }> {
     // $ne also matches notes where the field is missing → covers "never embedded" AND "old model"
     const notes = await this.noteModel
-      .find({ userId, embeddingModel: { $ne: this.embeddings.model } })
+      .find({
+        userId,
+        embeddingModel: { $ne: this.embeddings.model },
+        source: { $exists: false }, // uploaded documents use chunks, not a note embedding
+      })
       .select('title content')
       .lean();
 
@@ -259,6 +292,109 @@ export class NotesService implements OnModuleInit {
     }
 
     return { embedded, failed };
+  }
+
+  // ─────────────── 📄 Documents (L3) ───────────────
+
+  /**
+   * Upload: file → text → a Note (with `source`) → chunks with their own embeddings.
+   * The text is saved even if embedding fails (same rule as notes: AI never blocks saving).
+   */
+  async uploadDocument(userId: string, file: UploadedFileLike) {
+    const text = await extractText(file); // 400/413/422 with a clear message if unreadable
+
+    const note = await this.noteModel.create({
+      userId,
+      title: titleFromFileName(file.originalname),
+      content: text,
+      tags: ['document'],
+      source: {
+        kind: 'file',
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        size: file.size,
+      },
+    });
+
+    const result = await this.replaceChunks(userId, note._id.toString(), text);
+    return { note, ...result };
+  }
+
+  /** Old chunks out, new chunks in (used by upload AND by editing a document). */
+  /**
+   * Old chunks out, new chunks in — ALL or NOTHING.
+   * `embeddingModel` on the note = "this document is fully indexed with this model"
+   * (the web shows a Retry button when it's missing).
+   */
+  private async replaceChunks(userId: string, noteId: string, text: string) {
+    await this.chunkModel.deleteMany({ userId, noteId });
+    try {
+      const chunks = await this.ingestChunks(userId, noteId, text);
+      await this.noteModel.updateOne(
+        { _id: noteId, userId },
+        { $set: { embeddingModel: this.embeddings.model } },
+      );
+      return { chunks, embedded: true };
+    } catch (error) {
+      // a later batch failed (e.g. 429 rate limit) → remove the batches that DID save,
+      // so the document is never "half searchable"
+      await this.chunkModel.deleteMany({ userId, noteId });
+      await this.noteModel.updateOne(
+        { _id: noteId, userId },
+        { $unset: { embeddingModel: 1 } },
+      );
+      this.logger.warn(
+        `Chunk embedding failed for document ${noteId}: ${
+          error instanceof Error ? error.message.slice(0, 200) : String(error)
+        }`,
+      );
+      return { chunks: 0, embedded: false };
+    }
+  }
+
+  /** Retry indexing a document (e.g. after a 429 rate limit). */
+  async reindexDocument(userId: string, id: string) {
+    const note = await this.noteModel.findOne({ _id: id, userId }).lean();
+    if (!note) throw new NotFoundException('Note not found');
+    if (!note.source) {
+      throw new BadRequestException(
+        'Only uploaded documents can be re-indexed.',
+      );
+    }
+    return this.replaceChunks(userId, id, note.content);
+  }
+
+  /**
+   * 🧠 YOUR PART — the "ingestion pipeline": text → chunks → embeddings → stored.
+   * Returns how many chunks were saved.
+   */
+  private async ingestChunks(
+    userId: string,
+    noteId: string,
+    text: string,
+  ): Promise<number> {
+    // 1) cut the text into chunks
+    const pieces = chunkText(text, CHUNK_MAX_CHARS);
+
+    // 2) embed + save in batches: one embed request and ONE insertMany per batch.
+    //    No try/catch here on purpose: replaceChunks() catches, logs, and keeps the document.
+    for (let i = 0; i < pieces.length; i += BATCH_SIZE) {
+      const batch = pieces.slice(i, i + BATCH_SIZE);
+      const vectors = await this.embeddings.embed(batch); // vectors[j] belongs to batch[j]
+
+      await this.chunkModel.insertMany(
+        batch.map((piece, j) => ({
+          userId,
+          noteId,
+          index: i + j, // position in the WHOLE document (batch start + position in batch)
+          text: piece,
+          embedding: vectors[j],
+          embeddingModel: this.embeddings.model,
+        })),
+      );
+    }
+
+    return pieces.length;
   }
 
   /**

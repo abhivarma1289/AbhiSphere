@@ -3,6 +3,23 @@ import { HydratedDocument } from 'mongoose';
 
 export type NoteDocument = HydratedDocument<Note>;
 
+/** Where an uploaded document came from (only set for uploaded files). */
+@Schema({ _id: false })
+export class FileSource {
+  @Prop({ required: true, enum: ['file'] })
+  kind: 'file';
+
+  @Prop({ required: true })
+  fileName: string;
+
+  @Prop({ required: true })
+  mimeType: string;
+
+  @Prop({ required: true })
+  size: number; // bytes
+}
+export const FileSourceSchema = SchemaFactory.createForClass(FileSource);
+
 @Schema({ timestamps: true })
 export class Note {
   @Prop({ required: true, index: true })
@@ -25,6 +42,13 @@ export class Note {
 
   @Prop({ type: String })
   embeddingModel?: string;
+
+  /**
+   * Set for UPLOADED documents. Documents are long → they are searched through
+   * their chunks (note_chunks collection), not through one note-level embedding.
+   */
+  @Prop({ type: FileSourceSchema, default: undefined })
+  source?: FileSource;
 }
 
 export const NoteSchema = SchemaFactory.createForClass(Note);

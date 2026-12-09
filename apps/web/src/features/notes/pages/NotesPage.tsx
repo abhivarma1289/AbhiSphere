@@ -15,6 +15,7 @@ import {
   Fab,
   IconButton,
   InputAdornment,
+  Snackbar,
   Menu,
   MenuItem,
   LinearProgress,
@@ -26,6 +27,8 @@ import {
   useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import ClearIcon from "@mui/icons-material/Clear";
@@ -36,7 +39,16 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import { useSearchParams } from "react-router-dom";
-import { createNote, deleteNote, getNote, listNotes, searchNotes, updateNote } from "../api";
+import {
+  createNote,
+  deleteNote,
+  getNote,
+  listNotes,
+  reindexDocument,
+  searchNotes,
+  updateNote,
+  uploadDocument,
+} from "../api";
 import type { Note, NoteInput, SearchHit } from "../types";
 import NoteEditor from "../components/NoteEditor";
 import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
@@ -52,6 +64,53 @@ export default function NotesPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Note | null>(null);
   const [toDelete, setToDelete] = useState<Note | null>(null);
+
+  // 📄 document upload
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const [reindexing, setReindexing] = useState<string | null>(null);
+  async function retryIndexing(note: Note) {
+    setReindexing(note._id);
+    try {
+      const res = await reindexDocument(note._id);
+      setToast(
+        res.embedded
+          ? `“${note.title}” is now searchable (${res.chunks} parts)`
+          : "Still couldn't index it — the AI limit may be busy. Wait a minute and retry.",
+      );
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Retry failed");
+    } finally {
+      setReindexing(null);
+    }
+  }
+
+  async function handleFile(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setError("That file is too big (max 10 MB).");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    try {
+      const res = await uploadDocument(file);
+      setToast(
+        res.embedded
+          ? `“${res.note.title}” added — ${res.chunks} searchable part${res.chunks === 1 ? "" : "s"}`
+          : `“${res.note.title}” saved, but search indexing failed (try again later)`,
+      );
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = ""; // allow picking the same file again
+    }
+  }
 
   // Search by meaning: `query` = what's typed, `activeQuery` = what we searched for.
   // We search only on Enter / the search button — not per keystroke (each search = 1 AI call).
@@ -172,11 +231,40 @@ export default function NotesPage() {
         <Typography variant="h4" fontWeight={700} sx={{ fontSize: { xs: "1.75rem", sm: "2.125rem" } }}>
           Notes
         </Typography>
-        {!isMobile && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={openNew}>
-            New
-          </Button>
-        )}
+        <Stack direction="row" spacing={1} alignItems="center">
+          {/* hidden file picker — on phones this opens Files / Drive / iCloud */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+            onChange={(e) => void handleFile(e.target.files?.[0])}
+          />
+          {isMobile ? (
+            <IconButton
+              aria-label="upload document"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              sx={{ border: 1, borderColor: "divider" }}
+            >
+              <UploadFileIcon />
+            </IconButton>
+          ) : (
+            <Button
+              variant="outlined"
+              startIcon={<UploadFileIcon />}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+            >
+              {uploading ? "Uploading…" : "Upload"}
+            </Button>
+          )}
+          {!isMobile && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openNew}>
+              New
+            </Button>
+          )}
+        </Stack>
       </Stack>
 
       {/* Search by meaning — full width, Enter (or the phone's "Search" key) runs it */}
@@ -308,7 +396,12 @@ export default function NotesPage() {
         </Box>
       )}
 
-      {loading && <LinearProgress sx={{ mb: 2 }} />}
+      {(loading || uploading) && <LinearProgress sx={{ mb: 2 }} />}
+      {uploading && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Reading and indexing your document… (big PDFs take a few seconds)
+        </Typography>
+      )}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       <Stack spacing={2}>
@@ -325,6 +418,30 @@ export default function NotesPage() {
                   {n.pinned && "📌 "}
                   {n.title}
                 </Typography>
+                {n.source && (
+                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
+                    <DescriptionOutlinedIcon fontSize="small" color="action" />
+                    <Typography variant="caption" color="text.secondary" noWrap>
+                      {n.source.fileName} · {(n.source.size / 1024 / 1024).toFixed(1)} MB
+                    </Typography>
+                  </Stack>
+                )}
+                {n.source && !n.embeddingModel && (
+                  <Chip
+                    size="small"
+                    color="warning"
+                    variant="outlined"
+                    label={reindexing === n._id ? "Indexing…" : "Not searchable yet · Retry"}
+                    disabled={reindexing === n._id}
+                    // inside the clickable card → don't also open the editor
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void retryIndexing(n);
+                    }}
+                    sx={{ mt: 1 }}
+                  />
+                )}
                 {n.content && (
                   <Typography
                     color="text.secondary"
@@ -397,6 +514,15 @@ export default function NotesPage() {
           <AddIcon />
         </Fab>
       )}
+
+      <Snackbar
+        open={!!toast}
+        autoHideDuration={5000}
+        onClose={() => setToast("")}
+        message={toast}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, sm: 24 } }} // above the + button on phones
+      />
 
       <NoteEditor
         open={editorOpen}

@@ -28,6 +28,37 @@ export function listNotes(tag?: string): Promise<Paginated<Note>> {
   return authFetch(`/notes${qs}`);
 }
 
+/** Upload a document → saved as a note; its chunks become searchable. */
+export async function uploadDocument(
+  file: File,
+): Promise<{ note: Note; chunks: number; embedded: boolean }> {
+  const token = await getIdToken();
+  const form = new FormData();
+  form.append("file", file);
+  // NO Content-Type header: the browser sets multipart/form-data + its boundary itself
+  const res = await fetch(`${API_URL}/notes/upload`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  if (!res.ok) {
+    let message = `Upload failed (HTTP ${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.message === "string") message = body.message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(message);
+  }
+  return res.json();
+}
+
+/** Retry indexing an uploaded document (after a rate-limit failure). */
+export function reindexDocument(id: string): Promise<{ chunks: number; embedded: boolean }> {
+  return authFetch(`/notes/${id}/reindex`, { method: "POST" });
+}
+
 export function getNote(id: string): Promise<Note> {
   return authFetch(`/notes/${id}`);
 }

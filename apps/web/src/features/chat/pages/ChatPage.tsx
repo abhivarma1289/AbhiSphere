@@ -47,6 +47,11 @@ const SUGGESTIONS = [
   "Give me a quick healthy dinner idea",
 ];
 
+/** "…saving [1] and [3]." → {1, 3} — which sources the answer really used. */
+function citedNumbers(text: string): Set<number> {
+  return new Set([...text.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
+}
+
 export default function ChatPage() {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
@@ -318,7 +323,9 @@ export default function ChatPage() {
                       {/* RAG sources: [1] Note title — tap to open the note */}
                       {!mine && m.sources && m.sources.length > 0 && (
                         <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1 }}>
-                          {m.sources.map((s, n) => (
+                          {m.sources.map((s, n) =>
+                            // only show sources the answer actually CITES ([1], [2]…), keep their number
+                            !citedNumbers(m.content).has(n + 1) ? null : (
                             <Chip
                               key={s.noteId}
                               size="small"
@@ -328,7 +335,8 @@ export default function ChatPage() {
                               onClick={() => navigate(`/dashboard/notes?open=${s.noteId}`)}
                               sx={{ maxWidth: "100%" }}
                             />
-                          ))}
+                            ),
+                          )}
                         </Stack>
                       )}
                     </Box>

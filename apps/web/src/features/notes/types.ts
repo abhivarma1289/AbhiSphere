@@ -4,6 +4,10 @@ export interface Note {
   content: string;
   tags: string[];
   pinned: boolean;
+  /** Only for uploaded documents (PDF, DOCX, TXT, MD). */
+  source?: { kind: "file"; fileName: string; mimeType: string; size: number };
+  /** For documents: set when ALL chunks are indexed. Missing → not searchable yet. */
+  embeddingModel?: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -3,11 +3,15 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { NotesController } from './notes.controller';
 import { NotesService } from './notes.service';
 import { Note, NoteSchema } from './schemas/note.schema';
+import { NoteChunk, NoteChunkSchema } from './schemas/note-chunk.schema';
 import { AiModule } from '../ai/ai.module';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Note.name, schema: NoteSchema }]),
+    MongooseModule.forFeature([
+      { name: Note.name, schema: NoteSchema },
+      { name: NoteChunk.name, schema: NoteChunkSchema },
+    ]),
     AiModule,
   ],
   controllers: [NotesController],
