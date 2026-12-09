@@ -69,7 +69,7 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [ ] **Upload documents** (PDF, DOCX, TXT/MD) from the Notes page → extract text → saved as a note/document (original file kept) → chunked + embedded → searchable and askable *(requested 2026-11-19)*
 - [ ] Scanned PDFs / images: extract text with a multimodal model (OCR) when there's no text layer
 - [x] RAG in AI Chat: "Use my notes" → retrieve (vector) → prompt → answer **with [n] citations** (tap to open note)
-- [ ] Hybrid retrieval (vector + keyword)
+- [x] Hybrid retrieval (vector + keyword, merged with RRF)
 - [ ] Eval set: retrieval hit-rate + answer faithfulness
 - **Learn:** chunking strategies, top-k, context stuffing, hybrid search, reranking, hallucination, evals
 

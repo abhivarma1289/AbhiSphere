@@ -34,7 +34,7 @@ function cleanTags(tags?: string[]): string[] | undefined {
 const BATCH_SIZE = 50;
 
 /** One search result: the note fields we return + how close it was (0–1). */
-type SearchHit = Pick<
+export type SearchHit = Pick<
   Note,
   'title' | 'content' | 'tags' | 'pinned' | 'source'
 > & {
@@ -60,6 +60,95 @@ const VECTOR_INDEX = 'notes_vector_index';
 /** Same kind of index, on the chunks of uploaded documents. */
 const CHUNK_VECTOR_INDEX = 'note_chunks_vector_index';
 
+/** Keyword (Atlas Search) indexes — exact words, English stemming + stop words. */
+// (v2 = custom analyzer below; bump the name when the analyzer changes → a fresh index is built)
+const KEYWORD_INDEX = 'notes_keyword_index_v2';
+const CHUNK_KEYWORD_INDEX = 'note_chunks_keyword_index_v2';
+
+/**
+ * Words that carry no meaning in a QUESTION. Lucene's English list misses many of them
+ * ("what", "my", "how"…), and then "what are MY skills" matches every note containing "my".
+ */
+const STOP_WORDS = [
+  'a',
+  'an',
+  'and',
+  'are',
+  'as',
+  'at',
+  'be',
+  'been',
+  'but',
+  'by',
+  'can',
+  'could',
+  'did',
+  'do',
+  'does',
+  'for',
+  'from',
+  'had',
+  'has',
+  'have',
+  'how',
+  'i',
+  'if',
+  'in',
+  'into',
+  'is',
+  'it',
+  'its',
+  'me',
+  'my',
+  'mine',
+  'no',
+  'not',
+  'of',
+  'on',
+  'or',
+  'our',
+  'please',
+  'should',
+  'so',
+  'tell',
+  'that',
+  'the',
+  'their',
+  'them',
+  'then',
+  'there',
+  'these',
+  'they',
+  'this',
+  'to',
+  'was',
+  'we',
+  'were',
+  'what',
+  'when',
+  'where',
+  'which',
+  'who',
+  'whom',
+  'why',
+  'will',
+  'with',
+  'would',
+  'you',
+  'your',
+];
+
+/** lowercase → drop STOP_WORDS → stem ("skills" → "skill", "covered" → "cover") */
+const KEYWORD_ANALYZER = {
+  name: 'englishQuestions',
+  tokenizer: { type: 'standard' },
+  tokenFilters: [
+    { type: 'lowercase' },
+    { type: 'stopword', tokens: STOP_WORDS },
+    { type: 'porterStemming' },
+  ],
+};
+
 /** Max characters per document chunk (~ a few paragraphs). */
 const CHUNK_MAX_CHARS = 1000;
 
@@ -68,6 +157,44 @@ const CHUNK_MAX_CHARS = 1000;
  * Mongo's score = (1 + cosine) / 2, so 0.8 here ≈ 0.6 cosine. Tune it with real notes.
  */
 const MIN_SCORE = 0.8;
+
+/**
+ * 🧠 YOUR PART — Reciprocal Rank Fusion.
+ * Merges ranked lists (best first) by POSITION, not by score:
+ *   rrf(item) = Σ over lists  1 / (RRF_K + rank)      rank = 1 for first place
+ * Items in BOTH lists add up → rise to the top. Returns the top `limit`,
+ * each with `score` = its RRF score.
+ */
+const RRF_K = 60;
+export function rrfMerge(lists: SearchHit[][], limit: number): SearchHit[] {
+  // TODO 1: const totals = new Map<string, { hit: SearchHit; score: number }>();
+  //         (key = String(hit._id) — the SAME note can be in both lists)
+  //
+  const totals = new Map<string, { hit: SearchHit; score: number }>();
+
+  // TODO 2: for each list, for each (hit, i) in it:
+  //           rank = i + 1
+  //           add 1 / (RRF_K + rank) to that note's total
+  //           (first time you see a note → store { hit, score: 0 } first)
+  //
+  for (const list of lists) {
+    for (let i = 0; i < list.length; i++) {
+      const hit = list[i];
+      const rank = i + 1;
+      const key = String(hit._id);
+      if (!totals.has(key)) {
+        totals.set(key, { hit, score: 0 });
+      }
+      totals.get(key)!.score += 1 / (RRF_K + rank);
+    }
+  }
+  // TODO 3: return the totals sorted by score (highest first), top `limit`,
+  //         mapped to { ...hit, score }
+  return [...totals.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ hit, score }) => ({ ...hit, score }));
+}
 
 function textForEmbedding(title: string, content: string): string {
   return `${title}\n${content}`.trim();
@@ -95,6 +222,49 @@ export class NotesService implements OnModuleInit {
       this.chunkModel.collection,
       CHUNK_VECTOR_INDEX,
     );
+    // Keyword indexes for hybrid search
+    await this.ensureKeywordIndex(this.noteModel.collection, KEYWORD_INDEX, {
+      title: { type: 'string' },
+      content: { type: 'string' },
+      userId: { type: 'token' }, // token = exact value, used for the 🔒 user filter
+    });
+    await this.ensureKeywordIndex(
+      this.chunkModel.collection,
+      CHUNK_KEYWORD_INDEX,
+      { text: { type: 'string' }, userId: { type: 'token' } },
+    );
+  }
+
+  /** Atlas Search (keyword) index with our analyzer: "skills"≈"skill", drops "what/are/my". */
+  private async ensureKeywordIndex(
+    col: Collection,
+    name: string,
+    fields: Record<string, { type: string }>,
+  ) {
+    try {
+      const existing = await col.listSearchIndexes(name).toArray();
+      if (existing.length > 0) {
+        this.logger.log(`Keyword index "${name}" already exists.`);
+        return;
+      }
+      await col.createSearchIndex({
+        name,
+        type: 'search',
+        definition: {
+          analyzer: KEYWORD_ANALYZER.name,
+          searchAnalyzer: KEYWORD_ANALYZER.name,
+          analyzers: [KEYWORD_ANALYZER],
+          mappings: { dynamic: false, fields },
+        },
+      });
+      this.logger.log(`Created keyword index "${name}".`);
+    } catch (error) {
+      this.logger.warn(
+        `Could not ensure keyword index "${name}": ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
   }
 
   /** Your onModuleInit logic, reused for any collection. Never crashes startup. */
@@ -205,29 +375,95 @@ export class NotesService implements OnModuleInit {
   /**
    * Search MY notes by meaning: question → report card → nearest notes.
    */
+  /**
+   * HYBRID search: meaning (vector) + exact words (keyword), merged with RRF.
+   */
   async search(userId: string, q: string, limit: number) {
     // 1) The QUESTION gets a report card ONCE — used for notes AND document chunks.
     //    AI errors bubble up → AiErrorFilter → 429/503.
     const [queryVector] = await this.embeddings.embed([q]);
 
-    // 2) Search both places at the same time (Promise.all = in parallel, not one after another)
-    const [noteHits, chunkHits] = await Promise.all([
+    // 2) Four searches at the same time (Promise.all = in parallel)
+    const [vecNotes, vecChunks, kwNotes, kwChunks] = await Promise.all([
       this.searchNoteVectors(userId, queryVector, limit),
       this.searchChunks(userId, queryVector, limit),
+      this.searchNoteKeywords(userId, q, limit),
+      this.searchChunkKeywords(userId, q, limit),
     ]);
 
-    // 3) Documents: keep the BEST part per document, attach the document's title/tags
-    const docHits = await this.chunkHitsToNotes(
-      userId,
-      chunkHits.filter((c) => c.score >= MIN_SCORE),
-    );
+    // 3) Two RANKED lists (best first), each mixing notes + documents (best part per doc).
+    //    Vector list keeps the MIN_SCORE cut-off; the keyword list only has items that
+    //    CONTAIN the words, so it needs no cut-off.
+    const vectorList = [
+      ...vecNotes.filter((r) => r.score >= MIN_SCORE),
+      ...(await this.chunkHitsToNotes(
+        userId,
+        vecChunks.filter((c) => c.score >= MIN_SCORE),
+      )),
+    ].sort((a, b) => b.score - a.score);
 
-    // 4) Merge, best first, top `limit`.
-    //    Vector search ALWAYS returns the "closest" items → keep only the related ones.
-    const items = [...noteHits.filter((r) => r.score >= MIN_SCORE), ...docHits]
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
-    return { items };
+    const keywordList = [
+      ...kwNotes,
+      ...(await this.chunkHitsToNotes(userId, kwChunks)),
+    ].sort((a, b) => b.score - a.score);
+
+    // 4) Merge the two lists by RANK (their scores are on different scales)
+    return { items: rrfMerge([vectorList, keywordList], limit) };
+  }
+
+  /** Keyword search on whole notes (title + content). */
+  private searchNoteKeywords(userId: string, q: string, limit: number) {
+    return this.noteModel.aggregate<SearchHit>([
+      {
+        $search: {
+          index: KEYWORD_INDEX,
+          compound: {
+            must: [{ text: { query: q, path: ['title', 'content'] } }],
+            filter: [{ equals: { path: 'userId', value: userId } }], // 🔒
+          },
+        },
+      },
+      // uploaded documents are searched through their CHUNKS (below) — skip the
+      // whole-document note here, or RAG would get the entire file as one source
+      { $match: { source: { $exists: false } } },
+      { $limit: limit },
+      {
+        $project: {
+          title: 1,
+          content: 1,
+          tags: 1,
+          pinned: 1,
+          source: 1,
+          createdAt: 1,
+          updatedAt: 1,
+          score: { $meta: 'searchScore' },
+        },
+      },
+    ]);
+  }
+
+  /** Keyword search inside document chunks. */
+  private searchChunkKeywords(userId: string, q: string, limit: number) {
+    return this.chunkModel.aggregate<ChunkHit>([
+      {
+        $search: {
+          index: CHUNK_KEYWORD_INDEX,
+          compound: {
+            must: [{ text: { query: q, path: 'text' } }],
+            filter: [{ equals: { path: 'userId', value: userId } }], // 🔒
+          },
+        },
+      },
+      { $limit: limit * 3 }, // one chunk per document survives the merge → fetch extra
+      {
+        $project: {
+          noteId: 1,
+          index: 1,
+          text: 1,
+          score: { $meta: 'searchScore' },
+        },
+      },
+    ]);
   }
 
   /** Your L2 search on whole notes (unchanged, just moved into its own method). */
