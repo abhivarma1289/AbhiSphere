@@ -199,7 +199,7 @@ export default function NotesPage() {
   }
 
   // What the list shows: search results while searching, otherwise all notes.
-  const visible: Note[] = activeQuery ? hits : notes;
+  const visible: (Note | SearchHit)[] = activeQuery ? hits : notes;
 
   function openNew() {
     setEditing(null);
@@ -210,6 +210,23 @@ export default function NotesPage() {
     if (editing) await updateNote(editing._id, input);
     else await createNote(input);
     await refresh();
+  }
+
+  /**
+   * Open a note in the editor. A document search hit only carries the MATCHING PART
+   * as content → load the full document first, or saving would overwrite it with one part.
+   */
+  async function openNote(n: Note | SearchHit) {
+    if ("chunkIndex" in n && n.chunkIndex !== undefined) {
+      try {
+        n = await getNote(n._id);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not open note");
+        return;
+      }
+    }
+    setEditing(n);
+    setEditorOpen(true);
   }
 
   async function togglePin(note: Note) {
@@ -408,10 +425,7 @@ export default function NotesPage() {
         {visible.map((n) => (
           <Card key={n._id} variant="outlined">
             <CardActionArea
-              onClick={() => {
-                setEditing(n);
-                setEditorOpen(true);
-              }}
+              onClick={() => void openNote(n)}
             >
               <CardContent>
                 <Typography variant="h6" sx={{ wordBreak: "break-word" }}>
@@ -425,6 +439,11 @@ export default function NotesPage() {
                       {n.source.fileName} · {(n.source.size / 1024 / 1024).toFixed(1)} MB
                     </Typography>
                   </Stack>
+                )}
+                {"chunkIndex" in n && n.chunkIndex !== undefined && (
+                  <Typography variant="caption" color="primary" sx={{ display: "block", mt: 0.5 }}>
+                    Best match: part {n.chunkIndex + 1}
+                  </Typography>
                 )}
                 {n.source && !n.embeddingModel && (
                   <Chip

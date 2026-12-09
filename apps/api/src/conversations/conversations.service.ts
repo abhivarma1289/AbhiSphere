@@ -58,8 +58,12 @@ export class ConversationsService {
     const { items } = await this.notes.search(userId, question, RAG_LIMIT);
     return items.map((n) => ({
       noteId: String(n._id),
-      title: n.title,
-      content: n.content,
+      // documents: cite the exact part, e.g. "Insurance (part 3)"
+      title:
+        n.chunkIndex === undefined
+          ? n.title
+          : `${n.title} (part ${n.chunkIndex + 1})`,
+      content: n.content, // for documents: only the matching part, not the whole file
       score: n.score,
     }));
   }

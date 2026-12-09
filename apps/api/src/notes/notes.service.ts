@@ -34,12 +34,25 @@ function cleanTags(tags?: string[]): string[] | undefined {
 const BATCH_SIZE = 50;
 
 /** One search result: the note fields we return + how close it was (0–1). */
-type SearchHit = Pick<Note, 'title' | 'content' | 'tags' | 'pinned'> & {
+type SearchHit = Pick<
+  Note,
+  'title' | 'content' | 'tags' | 'pinned' | 'source'
+> & {
   _id: unknown;
   createdAt: Date;
   updatedAt: Date;
   score: number;
+  /** Documents only: which part matched (0-based) — `content` is then THAT part's text. */
+  chunkIndex?: number;
 };
+
+/** One matching piece of an uploaded document. */
+interface ChunkHit {
+  noteId: string;
+  index: number;
+  text: string;
+  score: number;
+}
 
 /** Name of the Atlas vector search index on the notes collection. */
 const VECTOR_INDEX = 'notes_vector_index';
@@ -193,12 +206,37 @@ export class NotesService implements OnModuleInit {
    * Search MY notes by meaning: question → report card → nearest notes.
    */
   async search(userId: string, q: string, limit: number) {
-    // 1) The QUESTION gets a report card too — from the SAME provider/model as the notes,
-    //    otherwise the two cards aren't comparable. AI errors bubble up → AiErrorFilter → 429/503.
+    // 1) The QUESTION gets a report card ONCE — used for notes AND document chunks.
+    //    AI errors bubble up → AiErrorFilter → 429/503.
     const [queryVector] = await this.embeddings.embed([q]);
 
-    // 2) Ask Mongo for the notes whose cards are closest to the question's card.
-    const results = await this.noteModel.aggregate<SearchHit>([
+    // 2) Search both places at the same time (Promise.all = in parallel, not one after another)
+    const [noteHits, chunkHits] = await Promise.all([
+      this.searchNoteVectors(userId, queryVector, limit),
+      this.searchChunks(userId, queryVector, limit),
+    ]);
+
+    // 3) Documents: keep the BEST part per document, attach the document's title/tags
+    const docHits = await this.chunkHitsToNotes(
+      userId,
+      chunkHits.filter((c) => c.score >= MIN_SCORE),
+    );
+
+    // 4) Merge, best first, top `limit`.
+    //    Vector search ALWAYS returns the "closest" items → keep only the related ones.
+    const items = [...noteHits.filter((r) => r.score >= MIN_SCORE), ...docHits]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
+    return { items };
+  }
+
+  /** Your L2 search on whole notes (unchanged, just moved into its own method). */
+  private searchNoteVectors(
+    userId: string,
+    queryVector: number[],
+    limit: number,
+  ) {
+    return this.noteModel.aggregate<SearchHit>([
       {
         $vectorSearch: {
           index: VECTOR_INDEX,
@@ -222,10 +260,67 @@ export class NotesService implements OnModuleInit {
         },
       },
     ]);
+  }
 
-    // 3) Vector search ALWAYS returns the "closest" notes, even for nonsense questions.
-    //    Keep only the ones that are actually related.
-    return { items: results.filter((r) => r.score >= MIN_SCORE) };
+  /**
+   * 🧠 YOUR PART — search inside uploaded documents.
+   * Same $vectorSearch as your notes search, but on the CHUNKS collection.
+   */
+  private async searchChunks(
+    userId: string,
+    queryVector: number[],
+    limit: number,
+  ): Promise<ChunkHit[]> {
+    // limit * 3: the merge keeps ONE chunk per document, so fetch extra chunks
+    // (the 3 best might all be parts of the same document)
+    return this.chunkModel.aggregate<ChunkHit>([
+      {
+        $vectorSearch: {
+          index: CHUNK_VECTOR_INDEX,
+          path: 'embedding',
+          queryVector,
+          numCandidates: limit * 30,
+          limit: limit * 3,
+          filter: { userId },
+        },
+      },
+      {
+        $project: {
+          noteId: 1,
+          index: 1,
+          text: 1,
+          score: { $meta: 'vectorSearchScore' },
+        },
+      },
+    ]);
+  }
+
+  /** Best chunk per document → a SearchHit that looks like a note (content = that part). */
+  private async chunkHitsToNotes(
+    userId: string,
+    hits: ChunkHit[],
+  ): Promise<SearchHit[]> {
+    const best = new Map<string, ChunkHit>();
+    for (const h of hits) {
+      const current = best.get(h.noteId);
+      if (!current || h.score > current.score) best.set(h.noteId, h);
+    }
+    if (best.size === 0) return [];
+
+    const notes = await this.noteModel
+      .find({ userId, _id: { $in: [...best.keys()] } }) // 🔒 userId again: never trust ids alone
+      .select('title tags pinned source createdAt updatedAt')
+      .lean<Omit<SearchHit, 'content' | 'score' | 'chunkIndex'>[]>();
+
+    return notes.map((n) => {
+      const hit = best.get(String(n._id))!;
+      return {
+        ...n,
+        content: hit.text,
+        score: hit.score,
+        chunkIndex: hit.index,
+      };
+    });
   }
 
   async remove(userId: string, id: string) {

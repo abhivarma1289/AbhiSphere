@@ -29,4 +29,6 @@ export interface Paginated<T> {
 /** A semantic-search result: the note + how close it was to the question (0–1). */
 export interface SearchHit extends Note {
   score: number;
+  /** Documents: which part matched (0-based). `content` is then ONLY that part. */
+  chunkIndex?: number;
 }
