@@ -5,7 +5,14 @@ export interface Note {
   tags: string[];
   pinned: boolean;
   /** Only for uploaded documents (PDF, DOCX, TXT, MD). */
-  source?: { kind: "file"; fileName: string; mimeType: string; size: number };
+  source?: {
+    kind: "file";
+    fileName: string;
+    mimeType: string;
+    size: number;
+    /** true = text was read from an image/scan by AI (OCR) */
+    ocr?: boolean;
+  };
   /** For documents: set when ALL chunks are indexed. Missing → not searchable yet. */
   embeddingModel?: string;
   createdAt: string;

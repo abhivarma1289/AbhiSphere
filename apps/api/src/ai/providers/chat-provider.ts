@@ -2,9 +2,16 @@
 
 export type ChatRole = 'user' | 'assistant';
 
+/** A file sent WITH a message (multimodal) — e.g. a scanned page or a photo. */
+export interface ChatAttachment {
+  mimeType: string; // "image/png", "application/pdf", …
+  data: Buffer; // raw bytes — each adapter encodes them the way its API wants
+}
+
 export interface ChatMessage {
   role: ChatRole;
   content: string;
+  attachments?: ChatAttachment[];
 }
 
 export interface ChatRequest {

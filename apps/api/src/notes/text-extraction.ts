@@ -6,8 +6,41 @@ import {
 import { PDFParse } from 'pdf-parse';
 import mammoth from 'mammoth';
 
+/** Images are read with OCR (AI). We trust the EXTENSION, not the browser's mimetype. */
+const IMAGE_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.heic': 'image/heic', // iPhone photos
+  '.heif': 'image/heif',
+};
+
 /** What we accept, by file extension. */
-export const SUPPORTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md'] as const;
+export const SUPPORTED_EXTENSIONS = [
+  '.pdf',
+  '.docx',
+  '.txt',
+  '.md',
+  ...Object.keys(IMAGE_TYPES),
+];
+
+/** Scanned PDFs longer than this are refused (OCR is slow + uses AI quota). */
+const MAX_OCR_PAGES = 20;
+
+/** Fewer real characters than this per page → the PDF is a scan (just pictures). */
+const MIN_CHARS_PER_PAGE = 20;
+
+/** Reads text from a picture/scan (OcrService.readText). Passed in so this file stays AI-free. */
+export type OcrFn = (file: {
+  buffer: Buffer;
+  mimeType: string;
+}) => Promise<string>;
+
+export interface ExtractedText {
+  text: string;
+  ocr: boolean; // true = the text was read from an image by AI
+}
 
 /** Max upload size (bytes) — also enforced by multer in the controller. */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -29,25 +62,42 @@ function extensionOf(name: string): string {
 
 /**
  * File → plain text. Throws a clear 4xx error for anything we can't read.
- * (Scanned PDFs have NO text layer → 422 for now; OCR comes later in L3.)
+ * Cheap first: a PDF's own text layer (free, instant). OCR (AI) only for
+ * images and scanned PDFs — one image costs ~13× more tokens than its text.
  */
-export async function extractText(file: UploadedFileLike): Promise<string> {
+export async function extractText(
+  file: UploadedFileLike,
+  ocr: OcrFn,
+): Promise<ExtractedText> {
   const ext = extensionOf(file.originalname);
   let text: string;
+  let usedOcr = false;
 
   switch (ext) {
     case '.pdf': {
+      let pageCount = 0;
       const parser = new PDFParse({ data: new Uint8Array(file.buffer) });
       try {
         const result = await parser.getText();
         // one block per page, separated by a blank line (keeps pages apart for chunking)
         text = result.pages.map((p) => p.text).join('\n\n');
+        pageCount = result.pages.length;
       } catch {
         throw new UnprocessableEntityException(
           'Could not read this PDF (it may be damaged or password-protected).',
         );
       } finally {
         await parser.destroy();
+      }
+      // no real text layer → it's a scan → OCR the whole PDF
+      if (text.replace(/\s/g, '').length < MIN_CHARS_PER_PAGE * pageCount) {
+        if (pageCount > MAX_OCR_PAGES) {
+          throw new PayloadTooLargeException(
+            `This looks like a scanned PDF with ${pageCount} pages. Text recognition supports up to ${MAX_OCR_PAGES} pages — split it into smaller files.`,
+          );
+        }
+        text = await ocr({ buffer: file.buffer, mimeType: 'application/pdf' });
+        usedOcr = true;
       }
       break;
     }
@@ -66,6 +116,11 @@ export async function extractText(file: UploadedFileLike): Promise<string> {
       text = file.buffer.toString('utf8');
       break;
     default:
+      if (IMAGE_TYPES[ext]) {
+        text = await ocr({ buffer: file.buffer, mimeType: IMAGE_TYPES[ext] });
+        usedOcr = true;
+        break;
+      }
       throw new BadRequestException(
         `Unsupported file type. Upload one of: ${SUPPORTED_EXTENSIONS.join(', ')}`,
       );
@@ -76,7 +131,9 @@ export async function extractText(file: UploadedFileLike): Promise<string> {
 
   if (!text) {
     throw new UnprocessableEntityException(
-      'No text found in this file. If it is a scanned PDF, text recognition (OCR) is coming soon.',
+      usedOcr
+        ? 'No readable text found in this scan or photo. Try a clearer, well-lit picture.'
+        : 'No text found in this file.',
     );
   }
   if (text.length > MAX_TEXT_CHARS) {
@@ -84,7 +141,7 @@ export async function extractText(file: UploadedFileLike): Promise<string> {
       `This document is too long (${text.length.toLocaleString()} characters, max ${MAX_TEXT_CHARS.toLocaleString()}).`,
     );
   }
-  return text;
+  return { text, ocr: usedOcr };
 }
 
 /** "Home-Insurance_2026.pdf" → "Home-Insurance_2026" */

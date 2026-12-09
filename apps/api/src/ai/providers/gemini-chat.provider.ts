@@ -70,7 +70,11 @@ export class GeminiChatProvider implements ChatProvider {
 function toGeminiContents(messages: ChatMessage[]): Content[] {
   return messages.map((m) => {
     const role = m.role === 'user' ? 'user' : 'model';
-    return { role, parts: [{ text: m.content }] };
+    // files first ("the photo"), then the text ("the instruction") — playground 12
+    const fileParts = (m.attachments ?? []).map((a) => ({
+      inlineData: { mimeType: a.mimeType, data: a.data.toString('base64') },
+    }));
+    return { role, parts: [...fileParts, { text: m.content }] };
   });
 }
 

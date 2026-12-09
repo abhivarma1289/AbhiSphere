@@ -249,12 +249,12 @@ export default function NotesPage() {
           Notes
         </Typography>
         <Stack direction="row" spacing={1} alignItems="center">
-          {/* hidden file picker — on phones this opens Files / Drive / iCloud */}
+          {/* hidden file picker — on phones: Files / Drive / iCloud, Photos, or the CAMERA (image/*) */}
           <input
             ref={fileInputRef}
             type="file"
             hidden
-            accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+            accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,image/*"
             onChange={(e) => void handleFile(e.target.files?.[0])}
           />
           {isMobile ? (
@@ -416,7 +416,7 @@ export default function NotesPage() {
       {(loading || uploading) && <LinearProgress sx={{ mb: 2 }} />}
       {uploading && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Reading and indexing your document… (big PDFs take a few seconds)
+          Reading and indexing your document… (scans and photos are read by AI — a few seconds per page)
         </Typography>
       )}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -436,6 +436,7 @@ export default function NotesPage() {
                   <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
                     <DescriptionOutlinedIcon fontSize="small" color="action" />
                     <Typography variant="caption" color="text.secondary" noWrap>
+                      {n.source.ocr && "📷 Scanned · "}
                       {n.source.fileName} · {(n.source.size / 1024 / 1024).toFixed(1)} MB
                     </Typography>
                   </Stack>

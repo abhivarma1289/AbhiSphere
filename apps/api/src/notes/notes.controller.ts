@@ -38,7 +38,7 @@ export class NotesController {
   }
 
   /**
-   * Upload a document (PDF, DOCX, TXT, MD) → saved as a note + searchable chunks.
+   * Upload a document (PDF, DOCX, TXT, MD, or a photo/scan: JPG, PNG, WEBP, HEIC) → saved as a note + searchable chunks.
    * multipart/form-data with a field named "file". Max 10 MB.
    */
   @Post('upload')

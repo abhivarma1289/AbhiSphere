@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { CHAT_PROVIDER, type ChatProvider } from './providers/chat-provider';
 import { GeminiChatProvider } from './providers/gemini-chat.provider';
 import { AiService } from './ai.service';
+import { OcrService } from './ocr.service';
 import { AiController } from './ai.controller';
 import { AiErrorFilter } from './ai-error.filter';
 import { APP_FILTER } from '@nestjs/core';
@@ -75,8 +76,9 @@ function createEmbeddingsProvider(config: ConfigService): EmbeddingProvider {
       useClass: AiErrorFilter,
     },
     AiService,
+    OcrService,
   ],
-  exports: [CHAT_PROVIDER, EMBEDDING_PROVIDER, AiService],
+  exports: [CHAT_PROVIDER, EMBEDDING_PROVIDER, AiService, OcrService],
   controllers: [AiController],
 })
 export class AiModule {}

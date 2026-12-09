@@ -23,6 +23,7 @@ import {
   EMBEDDING_PROVIDER,
   type EmbeddingProvider,
 } from '../ai/providers/embedding-provider';
+import { OcrService } from '../ai/ocr.service';
 
 /** Trim, drop empties and duplicates. */
 function cleanTags(tags?: string[]): string[] | undefined {
@@ -209,6 +210,7 @@ export class NotesService implements OnModuleInit {
     @InjectModel(NoteChunk.name)
     private readonly chunkModel: Model<NoteChunkDocument>,
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
+    private readonly ocr: OcrService,
   ) {}
 
   /**
@@ -632,7 +634,8 @@ export class NotesService implements OnModuleInit {
    * The text is saved even if embedding fails (same rule as notes: AI never blocks saving).
    */
   async uploadDocument(userId: string, file: UploadedFileLike) {
-    const text = await extractText(file); // 400/413/422 with a clear message if unreadable
+    // 400/413/422 with a clear message if unreadable; images + scanned PDFs → OCR (AI)
+    const { text, ocr } = await extractText(file, (f) => this.ocr.readText(f));
 
     const note = await this.noteModel.create({
       userId,
@@ -644,6 +647,7 @@ export class NotesService implements OnModuleInit {
         fileName: file.originalname,
         mimeType: file.mimetype,
         size: file.size,
+        ...(ocr ? { ocr: true } : {}),
       },
     });
 

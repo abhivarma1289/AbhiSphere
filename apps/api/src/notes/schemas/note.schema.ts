@@ -17,6 +17,9 @@ export class FileSource {
 
   @Prop({ required: true })
   size: number; // bytes
+
+  @Prop()
+  ocr?: boolean; // true = text was read from an image/scan by AI (may contain small mistakes)
 }
 export const FileSourceSchema = SchemaFactory.createForClass(FileSource);
 

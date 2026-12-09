@@ -10,3 +10,6 @@ dist
 # Editor: ignore personal settings, share project tasks
 .vscode/*
 !.vscode/tasks.json
+
+# Playground test files (scans/photos may be personal)
+apps/api/playground/samples/
