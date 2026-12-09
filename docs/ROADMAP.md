@@ -74,8 +74,8 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - **Learn:** chunking strategies, top-k, context stuffing, hybrid search, reranking, hallucination, evals
 
 ### V2 — Server-side voice (after L3)
-- [ ] Record with `MediaRecorder` → upload → server STT via provider (Gemini audio understanding first)
-- [ ] **Voice notes**: record (or upload an audio file) → transcribe → saved as a note → embedded like any other note *(requested 2026-11-19)*
+- [x] Record with `MediaRecorder` → upload → server STT via provider (Gemini audio understanding first)
+- [x] **Voice notes**: record (or upload an audio file) → transcribe → saved as a note → embedded like any other note *(requested 2026-11-19)*
 - [ ] Server TTS provider (higher-quality voices), audio returned/streamed to the browser
 - [ ] Backend `SpeechToTextProvider` / `TextToSpeechProvider` interfaces (Gemini first; Whisper/ElevenLabs/local pluggable)
 - **Learn:** audio formats & encoding, file uploads, multimodal models, provider swapping for audio

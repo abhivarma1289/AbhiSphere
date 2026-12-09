@@ -29,6 +29,7 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import MicNoneOutlinedIcon from "@mui/icons-material/MicNoneOutlined";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import ClearIcon from "@mui/icons-material/Clear";
@@ -51,6 +52,7 @@ import {
 } from "../api";
 import type { Note, NoteInput, SearchHit } from "../types";
 import NoteEditor from "../components/NoteEditor";
+import VoiceRecorder from "../components/VoiceRecorder";
 import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
 import { SPEECH_LANGS, speechLangLabel, useSpeechLang } from "../../voice/speech-langs";
 
@@ -64,6 +66,7 @@ export default function NotesPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Note | null>(null);
   const [toDelete, setToDelete] = useState<Note | null>(null);
+  const [recorderOpen, setRecorderOpen] = useState(false); // 🎤 voice note
 
   // 📄 document upload
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -277,6 +280,11 @@ export default function NotesPage() {
             </Button>
           )}
           {!isMobile && (
+            <Button variant="outlined" startIcon={<MicIcon />} onClick={() => setRecorderOpen(true)}>
+              Record
+            </Button>
+          )}
+          {!isMobile && (
             <Button variant="contained" startIcon={<AddIcon />} onClick={openNew}>
               New
             </Button>
@@ -434,7 +442,11 @@ export default function NotesPage() {
                 </Typography>
                 {n.source && (
                   <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
-                    <DescriptionOutlinedIcon fontSize="small" color="action" />
+                    {n.source.kind === "voice" ? (
+                      <MicNoneOutlinedIcon fontSize="small" color="action" />
+                    ) : (
+                      <DescriptionOutlinedIcon fontSize="small" color="action" />
+                    )}
                     <Typography variant="caption" color="text.secondary" noWrap>
                       {n.source.ocr && "📷 Scanned · "}
                       {n.source.fileName} · {(n.source.size / 1024 / 1024).toFixed(1)} MB
@@ -519,6 +531,23 @@ export default function NotesPage() {
         )}
       </Stack>
 
+      {/* Phones: 🎤 voice note just above the "+" — both in thumb reach */}
+      {isMobile && (
+        <Fab
+          color="secondary"
+          size="medium"
+          aria-label="record voice note"
+          onClick={() => setRecorderOpen(true)}
+          sx={{
+            position: "fixed",
+            right: 20,
+            bottom: "calc(88px + env(safe-area-inset-bottom))",
+          }}
+        >
+          <MicIcon />
+        </Fab>
+      )}
+
       {/* Phones: big round "+" in thumb reach, bottom-right */}
       {isMobile && (
         <Fab
@@ -542,6 +571,19 @@ export default function NotesPage() {
         message={toast}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         sx={{ bottom: { xs: 88, sm: 24 } }} // above the + button on phones
+      />
+
+      <VoiceRecorder
+        open={recorderOpen}
+        onClose={() => setRecorderOpen(false)}
+        onSaved={(note, searchable) => {
+          setToast(
+            searchable
+              ? `🎤 “${note.title}” saved`
+              : `🎤 “${note.title}” saved, but search indexing failed (try again later)`,
+          );
+          void refresh();
+        }}
       />
 
       <NoteEditor

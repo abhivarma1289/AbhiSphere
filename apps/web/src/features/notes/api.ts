@@ -59,6 +59,33 @@ export function reindexDocument(id: string): Promise<{ chunks: number; embedded:
   return authFetch(`/notes/${id}/reindex`, { method: "POST" });
 }
 
+/** 🎤 A recording → the server transcribes it (AI) and saves it as a note. */
+export async function createVoiceNote(
+  audio: Blob,
+  lang: string,
+): Promise<{ note: Note; chunks: number; embedded: boolean }> {
+  const token = await getIdToken();
+  const form = new FormData();
+  form.append("audio", audio, "recording"); // the server decides the type from the mimetype
+  form.append("lang", lang);
+  const res = await fetch(`${API_URL}/notes/voice`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  if (!res.ok) {
+    let message = `Could not save the voice note (HTTP ${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.message === "string") message = body.message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(message);
+  }
+  return res.json();
+}
+
 /** The ORIGINAL uploaded file as a Blob (needs the token, so no plain <a href>). */
 export async function fetchOriginalFile(id: string): Promise<Blob> {
   const token = await getIdToken();

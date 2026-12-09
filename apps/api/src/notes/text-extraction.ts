@@ -16,6 +16,27 @@ const IMAGE_TYPES: Record<string, string> = {
   '.heif': 'image/heif',
 };
 
+/** Voice recordings: browser mimetype → [file extension, the type we serve it as]. */
+const AUDIO_TYPES: Record<string, [string, string]> = {
+  'audio/webm': ['.webm', 'audio/webm'], // Chrome / Android
+  'audio/mp4': ['.m4a', 'audio/mp4'], // iPhone Safari (and new Chrome)
+  'audio/x-m4a': ['.m4a', 'audio/mp4'],
+  'audio/aac': ['.m4a', 'audio/mp4'],
+  'audio/ogg': ['.ogg', 'audio/ogg'], // Firefox
+  'audio/mpeg': ['.mp3', 'audio/mpeg'],
+  'audio/wav': ['.wav', 'audio/wav'],
+  'audio/x-wav': ['.wav', 'audio/wav'],
+};
+
+/** "audio/webm;codecs=opus" → { ext: ".webm", mimeType: "audio/webm" } — or null if not audio we accept. */
+export function audioTypeOf(
+  mimetype: string,
+): { ext: string; mimeType: string } | null {
+  const base = mimetype.split(';')[0].trim().toLowerCase();
+  const found = AUDIO_TYPES[base];
+  return found ? { ext: found[0], mimeType: found[1] } : null;
+}
+
 /** What we accept, by file extension. */
 export const SUPPORTED_EXTENSIONS = [
   '.pdf',
@@ -151,6 +172,8 @@ export async function extractText(
 export function safeContentType(fileName: string): string {
   const ext = extensionOf(fileName);
   if (IMAGE_TYPES[ext]) return IMAGE_TYPES[ext];
+  const audio = Object.values(AUDIO_TYPES).find(([e]) => e === ext);
+  if (audio) return audio[1];
   switch (ext) {
     case '.pdf':
       return 'application/pdf';

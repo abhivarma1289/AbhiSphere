@@ -3,11 +3,11 @@ import { HydratedDocument } from 'mongoose';
 
 export type NoteDocument = HydratedDocument<Note>;
 
-/** Where an uploaded document came from (only set for uploaded files). */
+/** Where a note came from (only set for uploaded files and voice notes). */
 @Schema({ _id: false })
 export class FileSource {
-  @Prop({ required: true, enum: ['file'] })
-  kind: 'file';
+  @Prop({ required: true, enum: ['file', 'voice'] })
+  kind: 'file' | 'voice'; // uploaded document/photo, or a recorded voice note
 
   @Prop({ required: true })
   fileName: string;

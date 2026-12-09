@@ -23,6 +23,7 @@ import { CreateNoteDto } from './dto/create-note.dto';
 import { UpdateNoteDto } from './dto/update-note.dto';
 import { ListNotesQueryDto } from './dto/list-notes-query.dto';
 import { SearchNotesQueryDto } from './dto/search-notes-query.dto';
+import { VoiceNoteDto } from './dto/voice-note.dto';
 
 /** AuthMiddleware puts the verified Firebase user on the request. (A @CurrentUser() decorator comes in step 0.2.) */
 type AuthedRequest = Request & { user: { uid: string } };
@@ -62,6 +63,36 @@ export class NotesController {
     if (!file)
       throw new BadRequestException('Attach a file in the "file" field.');
     return this.notes.uploadDocument(req.user.uid, file);
+  }
+
+  /**
+   * 🎤 Voice note: a recording (field "audio") → transcript + title → a searchable note.
+   * Optional form field "lang" (e.g. "te-IN") helps the transcription.
+   */
+  @Post('voice')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        audio: { type: 'string', format: 'binary' },
+        lang: { type: 'string', example: 'en-IN' },
+      },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('audio', {
+      limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+    }),
+  )
+  voice(
+    @Req() req: AuthedRequest,
+    @UploadedFile() audio: Express.Multer.File | undefined,
+    @Body() body: VoiceNoteDto,
+  ) {
+    if (!audio)
+      throw new BadRequestException('Attach a recording in the "audio" field.');
+    return this.notes.createVoiceNote(req.user.uid, audio, body.lang);
   }
 
   /**

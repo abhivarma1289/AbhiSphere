@@ -5,13 +5,15 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Collection, FilterQuery, Model } from 'mongoose';
-import { Note, NoteDocument } from './schemas/note.schema';
+import { FileSource, Note, NoteDocument } from './schemas/note.schema';
 import { NoteChunk, NoteChunkDocument } from './schemas/note-chunk.schema';
 import { chunkText } from './chunking';
 import {
+  audioTypeOf,
   extractText,
   safeContentType,
   titleFromFileName,
@@ -25,6 +27,7 @@ import {
   type EmbeddingProvider,
 } from '../ai/providers/embedding-provider';
 import { OcrService } from '../ai/ocr.service';
+import { TranscriptionService } from '../ai/transcription.service';
 import { withAiRetry } from '../ai/retry';
 import { FileStorageService } from './file-storage.service';
 
@@ -215,6 +218,7 @@ export class NotesService implements OnModuleInit {
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
     private readonly ocr: OcrService,
     private readonly files: FileStorageService,
+    private readonly transcription: TranscriptionService,
   ) {}
 
   /**
@@ -646,35 +650,94 @@ export class NotesService implements OnModuleInit {
     // 400/413/422 with a clear message if unreadable; images + scanned PDFs → OCR (AI)
     const { text, ocr } = await extractText(file, (f) => this.ocr.readText(f));
 
-    // keep the ORIGINAL (only after we know the file is readable)
-    const fileId = await this.files.save(
-      userId,
-      file.originalname,
-      file.buffer,
-    );
+    return this.saveWithOriginal(userId, file.buffer, {
+      title: titleFromFileName(file.originalname),
+      content: text,
+      tags: ['document'],
+      source: {
+        kind: 'file',
+        fileName: file.originalname,
+        mimeType: file.mimetype,
+        size: file.size,
+        ...(ocr ? { ocr: true } : {}),
+      },
+    });
+  }
+
+  /**
+   * 🎤 Voice note: audio → transcript + title (AI) → a note, searchable like any document.
+   * The recording itself is kept so you can listen to it again.
+   */
+  async createVoiceNote(
+    userId: string,
+    audio: UploadedFileLike,
+    language?: string,
+  ) {
+    const type = audioTypeOf(audio.mimetype);
+    if (!type) {
+      throw new BadRequestException(
+        'Unsupported audio format. Record again or upload webm, m4a, ogg, mp3 or wav.',
+      );
+    }
+
+    const { title, transcript } = await this.transcription.transcribe({
+      buffer: audio.buffer,
+      mimeType: type.mimeType,
+      language,
+    });
+    if (!transcript) {
+      throw new UnprocessableEntityException(
+        "I couldn't hear any speech in that recording. Try again a bit closer to the mic.",
+      );
+    }
+
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' '); // 2026-12-09 16:20
+    return this.saveWithOriginal(userId, audio.buffer, {
+      title: title || `Voice note ${stamp}`,
+      content: transcript,
+      tags: ['voice'],
+      source: {
+        kind: 'voice',
+        fileName: `Voice note ${stamp.replace(':', '-')}${type.ext}`,
+        mimeType: type.mimeType,
+        size: audio.size,
+      },
+    });
+  }
+
+  /**
+   * Shared by documents and voice notes: keep the ORIGINAL → create the note → chunks.
+   * If the note can't be created, the stored file is removed again (no orphans).
+   */
+  private async saveWithOriginal(
+    userId: string,
+    buffer: Buffer,
+    data: {
+      title: string;
+      content: string;
+      tags: string[];
+      source: Omit<FileSource, 'fileId'>;
+    },
+  ) {
+    const fileId = await this.files.save(userId, data.source.fileName, buffer);
 
     let note: NoteDocument;
     try {
       note = await this.noteModel.create({
         userId,
-        title: titleFromFileName(file.originalname),
-        content: text,
-        tags: ['document'],
-        source: {
-          kind: 'file',
-          fileName: file.originalname,
-          mimeType: file.mimetype,
-          size: file.size,
-          fileId,
-          ...(ocr ? { ocr: true } : {}),
-        },
+        ...data,
+        source: { ...data.source, fileId },
       });
     } catch (error) {
-      await this.files.remove(userId, fileId); // no orphan files
+      await this.files.remove(userId, fileId);
       throw error;
     }
 
-    const result = await this.replaceChunks(userId, note._id.toString(), text);
+    const result = await this.replaceChunks(
+      userId,
+      note._id.toString(),
+      data.content,
+    );
     return { note, ...result };
   }
 

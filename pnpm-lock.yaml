@@ -186,6 +186,9 @@ importers:
       '@types/react-router-dom':
         specifier: ^5.3.3
         version: 5.3.3
+      '@vitejs/plugin-basic-ssl':
+        specifier: 2.1.0
+        version: 2.1.0(vite@7.1.4(@types/node@22.18.0)(terser@5.43.1))
       '@vitejs/plugin-react':
         specifier: ^5.0.0
         version: 5.0.2(vite@7.1.4(@types/node@22.18.0)(terser@5.43.1))
@@ -2085,6 +2088,12 @@ packages:
     resolution: {integrity: sha512-lrW200hZdbfRtztbygyaq/6jP6AKE8qQN2KvPcJ+x7wiD038YtnYtZ82IMNJ69GJibV7bwL3y9FgK+5w/pYt6g==}
     cpu: [x64]
     os: [win32]
+
+  '@vitejs/plugin-basic-ssl@2.1.0':
+    resolution: {integrity: sha512-dOxxrhgyDIEUADhb/8OlV9JIqYLgos03YorAueTIeOUskLJSEsfwCByjbu98ctXitUN3znXKp0bYD/WHSudCeA==}
+    engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
+    peerDependencies:
+      vite: ^6.0.0 || ^7.0.0
 
   '@vitejs/plugin-react@5.0.2':
     resolution: {integrity: sha512-tmyFgixPZCx2+e6VO9TNITWcCQl8+Nl/E8YbAyPVv85QCc7/A3JrdfG2A8gIzvVhWuzMOVrFW1aReaNxrI6tbw==}
@@ -7164,6 +7173,10 @@ snapshots:
 
   '@unrs/resolver-binding-win32-x64-msvc@1.11.1':
     optional: true
+
+  '@vitejs/plugin-basic-ssl@2.1.0(vite@7.1.4(@types/node@22.18.0)(terser@5.43.1))':
+    dependencies:
+      vite: 7.1.4(@types/node@22.18.0)(terser@5.43.1)
 
   '@vitejs/plugin-react@5.0.2(vite@7.1.4(@types/node@22.18.0)(terser@5.43.1))':
     dependencies:

@@ -6,7 +6,7 @@ export interface Note {
   pinned: boolean;
   /** Only for uploaded documents (PDF, DOCX, TXT, MD). */
   source?: {
-    kind: "file";
+    kind: "file" | "voice";
     fileName: string;
     mimeType: string;
     size: number;

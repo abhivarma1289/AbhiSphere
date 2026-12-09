@@ -75,7 +75,7 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
             slotProps={{ htmlInput: { maxLength: 160 } }}
           />
           <TextField
-            label={note?.source ? "Text (from the file)" : "Note"}
+            label={note?.source?.kind === "voice" ? "Transcript" : note?.source ? "Text (from the file)" : "Note"}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             multiline
