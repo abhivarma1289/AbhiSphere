@@ -19,6 +19,9 @@ export class FileSource {
   size: number; // bytes
 
   @Prop()
+  fileId?: string; // the ORIGINAL file in GridFS (missing = uploaded before originals were kept)
+
+  @Prop()
   ocr?: boolean; // true = text was read from an image/scan by AI (may contain small mistakes)
 }
 export const FileSourceSchema = SchemaFactory.createForClass(FileSource);

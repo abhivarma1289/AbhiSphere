@@ -12,6 +12,7 @@ import {
   useTheme,
 } from "@mui/material";
 import type { Note, NoteInput } from "../types";
+import OriginalFile from "./OriginalFile";
 
 type Props = {
   open: boolean;
@@ -64,6 +65,7 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
       <DialogTitle>{note ? "Edit note" : "New note"}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
+          {note?.source && <OriginalFile note={note} />}
           <TextField
             label="Title"
             value={title}
@@ -73,7 +75,7 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
             slotProps={{ htmlInput: { maxLength: 160 } }}
           />
           <TextField
-            label="Note"
+            label={note?.source ? "Text (from the file)" : "Note"}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             multiline

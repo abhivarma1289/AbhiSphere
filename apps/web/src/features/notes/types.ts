@@ -10,6 +10,8 @@ export interface Note {
     fileName: string;
     mimeType: string;
     size: number;
+    /** the stored ORIGINAL file (missing = uploaded before originals were kept) */
+    fileId?: string;
     /** true = text was read from an image/scan by AI (OCR) */
     ocr?: boolean;
   };

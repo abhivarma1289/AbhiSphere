@@ -13,6 +13,7 @@ import { NoteChunk, NoteChunkDocument } from './schemas/note-chunk.schema';
 import { chunkText } from './chunking';
 import {
   extractText,
+  safeContentType,
   titleFromFileName,
   type UploadedFileLike,
 } from './text-extraction';
@@ -24,6 +25,8 @@ import {
   type EmbeddingProvider,
 } from '../ai/providers/embedding-provider';
 import { OcrService } from '../ai/ocr.service';
+import { withAiRetry } from '../ai/retry';
+import { FileStorageService } from './file-storage.service';
 
 /** Trim, drop empties and duplicates. */
 function cleanTags(tags?: string[]): string[] | undefined {
@@ -211,6 +214,7 @@ export class NotesService implements OnModuleInit {
     private readonly chunkModel: Model<NoteChunkDocument>,
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
     private readonly ocr: OcrService,
+    private readonly files: FileStorageService,
   ) {}
 
   /**
@@ -562,10 +566,15 @@ export class NotesService implements OnModuleInit {
   }
 
   async remove(userId: string, id: string) {
-    const res = await this.noteModel.deleteOne({ _id: id, userId });
-    if (res.deletedCount === 0) throw new NotFoundException('Note not found');
+    const note = await this.noteModel
+      .findOneAndDelete({ _id: id, userId })
+      .lean();
+    if (!note) throw new NotFoundException('Note not found');
     // a deleted document must not stay searchable through its chunks
     await this.chunkModel.deleteMany({ userId, noteId: id });
+    // …and its original file goes too
+    if (note.source?.fileId)
+      await this.files.remove(userId, note.source.fileId);
     return { ok: true };
   }
 
@@ -637,19 +646,33 @@ export class NotesService implements OnModuleInit {
     // 400/413/422 with a clear message if unreadable; images + scanned PDFs → OCR (AI)
     const { text, ocr } = await extractText(file, (f) => this.ocr.readText(f));
 
-    const note = await this.noteModel.create({
+    // keep the ORIGINAL (only after we know the file is readable)
+    const fileId = await this.files.save(
       userId,
-      title: titleFromFileName(file.originalname),
-      content: text,
-      tags: ['document'],
-      source: {
-        kind: 'file',
-        fileName: file.originalname,
-        mimeType: file.mimetype,
-        size: file.size,
-        ...(ocr ? { ocr: true } : {}),
-      },
-    });
+      file.originalname,
+      file.buffer,
+    );
+
+    let note: NoteDocument;
+    try {
+      note = await this.noteModel.create({
+        userId,
+        title: titleFromFileName(file.originalname),
+        content: text,
+        tags: ['document'],
+        source: {
+          kind: 'file',
+          fileName: file.originalname,
+          mimeType: file.mimetype,
+          size: file.size,
+          fileId,
+          ...(ocr ? { ocr: true } : {}),
+        },
+      });
+    } catch (error) {
+      await this.files.remove(userId, fileId); // no orphan files
+      throw error;
+    }
 
     const result = await this.replaceChunks(userId, note._id.toString(), text);
     return { note, ...result };
@@ -687,6 +710,27 @@ export class NotesService implements OnModuleInit {
     }
   }
 
+  /** The original uploaded file of MY document → stream + headers info. */
+  async getOriginalFile(userId: string, id: string) {
+    const note = await this.noteModel.findOne({ _id: id, userId }).lean();
+    if (!note) throw new NotFoundException('Note not found');
+    if (!note.source?.fileId) {
+      throw new NotFoundException(
+        'The original file was not kept (uploaded before originals were stored).',
+      );
+    }
+    const { stream, length } = await this.files.open(
+      userId,
+      note.source.fileId,
+    );
+    return {
+      stream,
+      length,
+      fileName: note.source.fileName,
+      contentType: safeContentType(note.source.fileName),
+    };
+  }
+
   /** Retry indexing a document (e.g. after a 429 rate limit). */
   async reindexDocument(userId: string, id: string) {
     const note = await this.noteModel.findOne({ _id: id, userId }).lean();
@@ -715,7 +759,10 @@ export class NotesService implements OnModuleInit {
     //    No try/catch here on purpose: replaceChunks() catches, logs, and keeps the document.
     for (let i = 0; i < pieces.length; i += BATCH_SIZE) {
       const batch = pieces.slice(i, i + BATCH_SIZE);
-      const vectors = await this.embeddings.embed(batch); // vectors[j] belongs to batch[j]
+      // free tier = 100 texts/minute → big documents hit 429; wait and retry instead of failing
+      const vectors = await withAiRetry(() => this.embeddings.embed(batch), {
+        label: `document ${noteId} batch ${i / BATCH_SIZE + 1}/${Math.ceil(pieces.length / BATCH_SIZE)}`,
+      }); // vectors[j] belongs to batch[j]
 
       await this.chunkModel.insertMany(
         batch.map((piece, j) => ({

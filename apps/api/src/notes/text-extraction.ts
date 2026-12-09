@@ -144,6 +144,26 @@ export async function extractText(
   return { text, ocr: usedOcr };
 }
 
+/**
+ * The Content-Type we SERVE a stored file with — decided by OUR list, never by the
+ * browser's upload mimetype (a file claiming "text/html" must not run as a web page).
+ */
+export function safeContentType(fileName: string): string {
+  const ext = extensionOf(fileName);
+  if (IMAGE_TYPES[ext]) return IMAGE_TYPES[ext];
+  switch (ext) {
+    case '.pdf':
+      return 'application/pdf';
+    case '.docx':
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    case '.txt':
+    case '.md':
+      return 'text/plain; charset=utf-8';
+    default:
+      return 'application/octet-stream'; // unknown → download only, never rendered
+  }
+}
+
 /** "Home-Insurance_2026.pdf" → "Home-Insurance_2026" */
 export function titleFromFileName(name: string): string {
   const ext = extensionOf(name);

@@ -65,8 +65,8 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 
 ### L3 — RAG ("Ask my notes & documents")
 > Every input type ends up as **text → chunks → embeddings** in the same index: typed notes (L2), uploaded documents (L3), voice notes (V2). Search and "ask" work across all of them.
-- [ ] Ingestion pipeline: text/markdown/PDF → chunks → embeddings
-- [ ] **Upload documents** (PDF, DOCX, TXT/MD) from the Notes page → extract text → saved as a note/document (original file kept) → chunked + embedded → searchable and askable *(requested 2026-11-19)*
+- [x] Ingestion pipeline: text/markdown/PDF → chunks → embeddings (batched, all-or-nothing, auto-retry on 429)
+- [x] **Upload documents** (PDF, DOCX, TXT/MD) from the Notes page → extract text → saved as a note/document → chunked + embedded → searchable and askable *(requested 2026-11-19)* — original file kept (GridFS) with in-app View / Download
 - [x] Scanned PDFs / images: extract text with a multimodal model (OCR) when there's no text layer
 - [x] RAG in AI Chat: "Use my notes" → retrieve (vector) → prompt → answer **with [n] citations** (tap to open note)
 - [x] Hybrid retrieval (vector + keyword, merged with RRF)

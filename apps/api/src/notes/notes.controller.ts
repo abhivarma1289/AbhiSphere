@@ -7,6 +7,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   Req,
   BadRequestException,
   UploadedFile,
@@ -14,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ParseObjectIdPipe } from '@nestjs/mongoose';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { MAX_UPLOAD_BYTES } from './text-extraction';
 import { NotesService } from './notes.service';
@@ -61,6 +62,31 @@ export class NotesController {
     if (!file)
       throw new BadRequestException('Attach a file in the "file" field.');
     return this.notes.uploadDocument(req.user.uid, file);
+  }
+
+  /**
+   * The ORIGINAL uploaded file (PDF, photo, DOCX…).
+   * ?download=1 → "save as" (attachment); otherwise shown in the browser (inline).
+   */
+  @Get(':id/file')
+  async file(
+    @Req() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Query('download') download: string | undefined,
+    @Res() res: Response,
+  ) {
+    const f = await this.notes.getOriginalFile(req.user.uid, id);
+    const disposition = download === '1' ? 'attachment' : 'inline';
+    const asciiName = f.fileName.replace(/[^\w. -]/g, '_'); // old browsers
+    res.set({
+      'Content-Type': f.contentType, // from OUR safe list, never the uploader's claim
+      'Content-Length': String(f.length),
+      'Content-Disposition': `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(f.fileName)}`,
+      'X-Content-Type-Options': 'nosniff', // browser must not "guess" a more dangerous type
+      'Cache-Control': 'private, no-store', // personal files: never cached by proxies
+    });
+    f.stream.on('error', () => res.destroy());
+    f.stream.pipe(res);
   }
 
   /** Retry indexing an uploaded document (e.g. after hitting the AI rate limit). */

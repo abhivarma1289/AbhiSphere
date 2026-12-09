@@ -59,6 +59,25 @@ export function reindexDocument(id: string): Promise<{ chunks: number; embedded:
   return authFetch(`/notes/${id}/reindex`, { method: "POST" });
 }
 
+/** The ORIGINAL uploaded file as a Blob (needs the token, so no plain <a href>). */
+export async function fetchOriginalFile(id: string): Promise<Blob> {
+  const token = await getIdToken();
+  const res = await fetch(`${API_URL}/notes/${id}/file`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) {
+    let message = `Could not open the file (HTTP ${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.message === "string") message = body.message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(message);
+  }
+  return res.blob();
+}
+
 export function getNote(id: string): Promise<Note> {
   return authFetch(`/notes/${id}`);
 }
