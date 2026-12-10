@@ -26,6 +26,28 @@ export class FileSource {
 }
 export const FileSourceSchema = SchemaFactory.createForClass(FileSource);
 
+export type TodoPriority = 'low' | 'medium' | 'high';
+
+/**
+ * ✅ The to-do part of a note (Wave 2 "One Vault"). A note WITH `todo` is a task:
+ * it can be ticked off, have a due time and a priority — and it's still a searchable note.
+ */
+@Schema({ _id: false })
+export class Todo {
+  @Prop({ default: false })
+  done: boolean;
+
+  @Prop({ type: Date })
+  dueAt?: Date;
+
+  @Prop({ type: Date })
+  doneAt?: Date;
+
+  @Prop({ type: String, enum: ['low', 'medium', 'high'], default: 'medium' })
+  priority: TodoPriority;
+}
+export const TodoSchema = SchemaFactory.createForClass(Todo);
+
 @Schema({ timestamps: true })
 export class Note {
   @Prop({ required: true, index: true })
@@ -55,9 +77,15 @@ export class Note {
    */
   @Prop({ type: FileSourceSchema, default: undefined })
   source?: FileSource;
+
+  /** set → this note is also a task (missing = a plain note) */
+  @Prop({ type: TodoSchema, default: undefined })
+  todo?: Todo;
 }
 
 export const NoteSchema = SchemaFactory.createForClass(Note);
 
 // List view: my notes, pinned first, newest first
 NoteSchema.index({ userId: 1, pinned: -1, updatedAt: -1 });
+// Tasks view / "Today": my open tasks by due time
+NoteSchema.index({ userId: 1, 'todo.done': 1, 'todo.dueAt': 1 });

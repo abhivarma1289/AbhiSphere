@@ -15,10 +15,28 @@ export interface Note {
     /** true = text was read from an image/scan by AI (OCR) */
     ocr?: boolean;
   };
+  /** ✅ set → this note is also a task (Wave 2 "One Vault") */
+  todo?: Todo;
   /** For documents: set when ALL chunks are indexed. Missing → not searchable yet. */
   embeddingModel?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type TodoPriority = "low" | "medium" | "high";
+
+export interface Todo {
+  done: boolean;
+  dueAt?: string;
+  doneAt?: string;
+  priority: TodoPriority;
+}
+
+/** What we send to change the to-do part. `dueAt: null` = remove the due time. */
+export interface TodoInput {
+  done?: boolean;
+  dueAt?: string | null;
+  priority?: TodoPriority;
 }
 
 export interface NoteInput {
@@ -26,7 +44,11 @@ export interface NoteInput {
   content?: string;
   tags?: string[];
   pinned?: boolean;
+  /** null = turn a task back into a plain note */
+  todo?: TodoInput | null;
 }
+
+export type VaultType = "note" | "task" | "voice" | "document";
 
 export interface Paginated<T> {
   items: T[];

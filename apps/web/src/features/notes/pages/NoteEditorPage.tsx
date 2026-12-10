@@ -1,6 +1,6 @@
 import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useBlocker, useParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -15,18 +15,24 @@ import {
   LinearProgress,
   Portal,
   Stack,
+  TextField,
   Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import CloseIcon from "@mui/icons-material/Close";
+import TaskAltIcon from "@mui/icons-material/TaskAlt";
+import TodoCheck from "../components/TodoCheck";
+import { PRIORITY_COLOR, toLocalInput } from "../todoUtils";
 import CheckIcon from "@mui/icons-material/Check";
+import UndoIcon from "@mui/icons-material/Undo";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import { createNote, deleteNote, getNote, updateNote } from "../api";
-import type { Note } from "../types";
+import type { Note, TodoPriority } from "../types";
 import OriginalFile from "../components/OriginalFile";
 import SpeakButton from "../../voice/SpeakButton";
 import { usePageHeader } from "../../../layouts/header";
@@ -48,6 +54,8 @@ export default function NoteEditorPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [tagDraft, setTagDraft] = useState("");
   const [pinned, setPinned] = useState(false);
+  // ✅ the to-do part (null = a plain note). Due is kept as the <input type="datetime-local"> text.
+  const [todo, setTodo] = useState<{ done: boolean; due: string; priority: TodoPriority } | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -63,21 +71,53 @@ export default function NoteEditorPage() {
         setContent(n.content);
         setTags(n.tags);
         setPinned(n.pinned);
+        setTodo(n.todo ? { done: n.todo.done, due: toLocalInput(n.todo.dueAt), priority: n.todo.priority } : null);
       })
       .catch(() => setError("This note no longer exists."))
       .finally(() => setLoading(false));
   }, [id, isNew]);
 
-  const back = () => navigate("/dashboard/notes");
-  const changed =
-    isNew ? !!(title.trim() || content.trim()) : !!note && (title !== note.title || content !== note.content || tags.join() !== note.tags.join() || pinned !== note.pinned);
+  const leaving = useRef(false); // true while WE navigate away (after save/delete) → no "discard?" question
+  const back = () => {
+    leaving.current = true;
+    navigate("/dashboard/notes");
+  };
+  const todoKey = (t: typeof todo) => (t ? `${t.done}|${t.due}|${t.priority}` : "none");
+  const savedTodo = note?.todo ? { done: note.todo.done, due: toLocalInput(note.todo.dueAt), priority: note.todo.priority } : null;
+  const changed = isNew
+    ? !!(title.trim() || content.trim())
+    : !!note &&
+      (title !== note.title || content !== note.content || tags.join() !== note.tags.join() || pinned !== note.pinned || todoKey(todo) !== todoKey(savedTodo));
   const canSave = !!title.trim() && changed && !saving;
+
+  /** ↩ Discard: put everything back as it was saved (a new note → just leave) */
+  function discard() {
+    if (isNew || !note) return back();
+    setTitle(note.title);
+    setContent(note.content);
+    setTags(note.tags);
+    setPinned(note.pinned);
+    setTodo(savedTodo);
+    setTagDraft("");
+  }
+
+  // 🛑 leaving with unsaved changes (← back, sidebar, tabs, browser/phone Back) → ask first
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => changed && !leaving.current && currentLocation.pathname !== nextLocation.pathname,
+  );
 
   async function save() {
     setSaving(true);
     setError("");
     try {
-      const input = { title: title.trim(), content, tags, pinned };
+      const input = {
+        title: title.trim(),
+        content,
+        tags,
+        pinned,
+        // task → send it · plain note → null clears an old to-do (new notes simply have none)
+        todo: todo ? { done: todo.done, priority: todo.priority, dueAt: todo.due ? new Date(todo.due).toISOString() : null } : isNew ? undefined : null,
+      };
       if (isNew) await createNote(input);
       else await updateNote(id!, input);
       back();
@@ -143,6 +183,11 @@ export default function NoteEditorPage() {
           {speak}
           {pinButton}
           {del}
+          {changed && !saving && (
+            <Button onClick={discard} sx={{ ml: 1 }}>
+              Discard
+            </Button>
+          )}
           <Button variant="contained" onClick={() => void save()} disabled={!canSave} sx={{ ml: 1 }}>
             {saving ? "Saving…" : "Save"}
           </Button>
@@ -176,6 +221,47 @@ export default function NoteEditorPage() {
             inputProps={{ maxLength: 160, "aria-label": "title" }}
             sx={{ fontSize: { xs: 24, md: 30 }, fontWeight: 600, letterSpacing: "-0.02em", px: 0.5 }}
           />
+          {/* ✅ make it a task — or edit its tick / due time / priority */}
+          {todo ? (
+            <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1.25} sx={{ px: 0.5 }}>
+              <TodoCheck done={todo.done} priority={todo.priority} onToggle={() => setTodo({ ...todo, done: !todo.done })} />
+              <TextField
+                type="datetime-local"
+                size="small"
+                label="Due"
+                value={todo.due}
+                onChange={(e) => setTodo({ ...todo, due: e.target.value })}
+                slotProps={{ inputLabel: { shrink: true } }}
+                sx={{ minWidth: 210 }}
+              />
+              <Stack direction="row" spacing={0.75}>
+                {(["low", "medium", "high"] as const).map((p) => (
+                  <Chip
+                    key={p}
+                    size="small"
+                    label={p.charAt(0).toUpperCase() + p.slice(1)}
+                    onClick={() => setTodo({ ...todo, priority: p })}
+                    variant={todo.priority === p ? "filled" : "outlined"}
+                    sx={todo.priority === p ? { bgcolor: PRIORITY_COLOR[p], color: "#fff", "&:hover": { bgcolor: PRIORITY_COLOR[p] } } : { borderColor: PRIORITY_COLOR[p], color: PRIORITY_COLOR[p] }}
+                  />
+                ))}
+              </Stack>
+              <Tooltip title="Not a task (keep as a plain note)">
+                <IconButton size="small" onClick={() => setTodo(null)} aria-label="remove task">
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          ) : (
+            <Box sx={{ px: 0.5 }}>
+              <Chip
+                icon={<TaskAltIcon />}
+                label="Make it a task"
+                variant="outlined"
+                onClick={() => setTodo({ done: false, due: "", priority: "medium" })}
+              />
+            </Box>
+          )}
           <Box sx={{ height: "1px", bgcolor: "divider", mx: 0.5 }} />
           <InputBase
             value={content}
@@ -225,11 +311,32 @@ export default function NoteEditorPage() {
             left: "50%",
             bottom: "calc(20px + env(safe-area-inset-bottom))",
             zIndex: (t) => t.zIndex.appBar,
-            transform: canSave || saving ? "translate(-50%, 0)" : "translate(-50%, 140%)",
-            opacity: canSave || saving ? 1 : 0,
+            transform: changed || saving ? "translate(-50%, 0)" : "translate(-50%, 140%)",
+            opacity: changed || saving ? 1 : 0,
+            pointerEvents: changed || saving ? "auto" : "none",
             transition: "transform .3s cubic-bezier(.2,.8,.2,1), opacity .2s",
+            display: "flex",
+            gap: 1.25,
+            whiteSpace: "nowrap",
           }}
         >
+          <Button
+            size="large"
+            startIcon={<UndoIcon />}
+            onClick={discard}
+            disabled={saving}
+            sx={{
+              px: 2.5,
+              py: 1.4,
+              fontSize: 16,
+              bgcolor: "background.paper",
+              color: "text.primary",
+              boxShadow: "0 8px 24px rgba(0,0,0,.2)",
+              "&:hover": { bgcolor: "background.paper" },
+            }}
+          >
+            Discard
+          </Button>
           <Button
             variant="contained"
             size="large"
@@ -251,6 +358,17 @@ export default function NoteEditorPage() {
         </Box>
         </Portal>
       )}
+
+      <Dialog open={blocker.state === "blocked"} onClose={() => blocker.reset?.()}>
+        <DialogTitle>Discard your changes?</DialogTitle>
+        <DialogContent>You changed this {todo ? "task" : "note"} but didn't save it.</DialogContent>
+        <DialogActions>
+          <Button onClick={() => blocker.reset?.()}>Keep editing</Button>
+          <Button color="error" variant="contained" onClick={() => blocker.proceed?.()}>
+            Discard
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)}>
         <DialogTitle>Delete note?</DialogTitle>

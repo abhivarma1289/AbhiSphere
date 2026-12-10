@@ -46,6 +46,32 @@ function nameLine(name?: string): string {
     : '';
 }
 
+/** The AI doesn't know what day it is — tell it, so "today / this week / overdue" make sense. */
+function todayLine(): string {
+  const now = new Date().toLocaleString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata', // TODO: the user's own timezone once profiles have it (roadmap 0.3)
+  });
+  return `\n\nRight now it is ${now} (India time).`;
+}
+
+/** "[Task · NOT done · due Fri, 12 Dec 2026, 18:00 · high priority]" — a line the AI can read */
+function taskLine(todo: {
+  done: boolean;
+  dueAt?: Date;
+  priority?: string;
+}): string {
+  const due = todo.dueAt
+    ? ` · due ${new Date(todo.dueAt).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}`
+    : '';
+  return `[Task · ${todo.done ? 'DONE' : 'NOT done'}${due}${todo.priority === 'high' ? ' · high priority' : ''}]`;
+}
+
 /** Extra rules when "Use my notes" is ON — same rules as playground 10. */
 const RAG_RULES =
   "\n\nThe user's LATEST message contains their notes inside <sources>. " +
@@ -75,10 +101,11 @@ export class ConversationsService {
       noteId: String(n._id),
       // documents: cite the exact part, e.g. "Insurance (part 3)"
       title:
-        n.chunkIndex === undefined
-          ? n.title
-          : `${n.title} (part ${n.chunkIndex + 1})`,
-      content: n.content, // for documents: only the matching part, not the whole file
+        n.chunkIndex === undefined || n.source?.kind !== 'file'
+          ? n.title // notes + voice notes: just the title
+          : `${n.title} (part ${n.chunkIndex + 1})`, // long documents: which part
+      // ✅ tasks: tell the AI if it's done and when it's due ("what's pending this week?")
+      content: (n.todo ? `${taskLine(n.todo)}\n` : '') + n.content, // documents: only the matching part
       score: n.score,
     }));
   }
@@ -188,7 +215,8 @@ export class ConversationsService {
     }
     const system =
       (sources !== null ? SYSTEM_PROMPT + RAG_RULES : SYSTEM_PROMPT) +
-      nameLine(userName);
+      nameLine(userName) +
+      todayLine();
     // b) Store the complete AI response
     let full = '';
 

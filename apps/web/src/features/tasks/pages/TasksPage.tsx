@@ -14,7 +14,6 @@ import {
   Fab,
   IconButton,
   InputBase,
-  LinearProgress,
   Portal,
   Stack,
   Tooltip,
@@ -23,60 +22,35 @@ import {
   useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import CheckIcon from "@mui/icons-material/Check";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import TuneIcon from "@mui/icons-material/Tune";
-import { useTasks } from "../hooks";
+import { useVaultTasks } from "../../notes/useVaultTasks";
+import TodoCheck from "../../notes/components/TodoCheck";
+import { dueState, friendlyDue, PRIORITY_COLOR } from "../../notes/todoUtils";
+import type { Note } from "../../notes/types";
+import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 import TaskForm from "../components/TaskForm";
 import SheetTopBar from "../../../components/SheetTopBar";
 import { useBackButton } from "../../../lib/useBackButton";
-import type { Task } from "../types";
 
 type Filter = "all" | "today" | "upcoming" | "overdue";
 
-const PRIORITY_COLOR: Record<string, string> = { high: "#ef4444", medium: "#f59e0b", low: "#10b981" };
-
-/** midnight today, in the user's timezone */
-function startOfToday() {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-/** "Today" · "Tomorrow" · "Yesterday" · "Mon 15 Dec" */
-function friendlyDate(iso: string): string {
-  const day = new Date(iso);
-  day.setHours(0, 0, 0, 0);
-  const diff = Math.round((day.getTime() - startOfToday().getTime()) / 86_400_000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Tomorrow";
-  if (diff === -1) return "Yesterday";
-  return day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-}
-
-function dueState(t: Task): "overdue" | "today" | "upcoming" | "none" {
-  if (!t.dueDate) return "none";
-  const day = new Date(t.dueDate);
-  day.setHours(0, 0, 0, 0);
-  const today = startOfToday().getTime();
-  if (day.getTime() < today) return "overdue";
-  if (day.getTime() === today) return "today";
-  return "upcoming";
-}
-
 /** ✅ Tasks: tap the circle to complete · filters · quick add · completed tucked away. */
 export default function TasksPage() {
-  const { data, loading, error, addTask, removeTask, toggleDone } = useTasks();
+  const { tasks, error, pendingImport, add, toggle, remove, importOld } = useVaultTasks();
+  const navigate = useSmoothNavigate();
+  const loading = tasks === null;
+  const [importing, setImporting] = useState(false);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const [formOpen, setFormOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [showDone, setShowDone] = useState(false);
   const [quick, setQuick] = useState("");
-  const [toDelete, setToDelete] = useState<Task | null>(null);
+  const [toDelete, setToDelete] = useState<Note | null>(null);
   useBackButton(formOpen, () => setFormOpen(false)); // 📱 phone Back closes the form
 
   // Home → "Add a task" opens the form straight away
@@ -88,9 +62,9 @@ export default function TasksPage() {
     }
   }, [params, setParams]);
 
-  const items = useMemo(() => data?.items ?? [], [data]);
-  const open = items.filter((t) => t.status !== "done");
-  const done = items.filter((t) => t.status === "done");
+  const items = useMemo(() => tasks ?? [], [tasks]);
+  const open = items.filter((t) => !t.todo?.done);
+  const done = items.filter((t) => t.todo?.done);
   const counts = {
     all: open.length,
     today: open.filter((t) => dueState(t) === "today").length,
@@ -99,26 +73,29 @@ export default function TasksPage() {
   };
   const shown = open
     .filter((t) => filter === "all" || dueState(t) === filter)
-    // overdue first, then by due date, undated last
-    .sort((a, b) => (a.dueDate ? Date.parse(a.dueDate) : Infinity) - (b.dueDate ? Date.parse(b.dueDate) : Infinity));
+    // overdue first, then by due time, undated last
+    .sort((a, b) => (a.todo?.dueAt ? Date.parse(a.todo.dueAt) : Infinity) - (b.todo?.dueAt ? Date.parse(b.todo.dueAt) : Infinity));
 
   async function quickAdd() {
     const title = quick.trim();
     if (!title) return;
     setQuick("");
-    await addTask({ title, priority: "medium" });
+    await add({ title });
   }
 
-  const row = (t: Task, i: number) => {
-    const isDone = t.status === "done";
+  const row = (t: Note, i: number) => {
+    const isDone = !!t.todo?.done;
     const state = dueState(t);
+    const priority = t.todo?.priority ?? "medium";
     return (
       <Stack
         key={t._id}
         direction="row"
         alignItems="flex-start"
         spacing={1.5}
+        onClick={() => navigate(`/dashboard/notes/${t._id}`)} // a task IS a note → open it
         sx={{
+          cursor: "pointer",
           bgcolor: "surface.main",
           borderRadius: 4,
           px: 1.5,
@@ -132,27 +109,9 @@ export default function TasksPage() {
           "html[data-motion='reduced'] &": { animation: "none" },
         }}
       >
-        {/* ✓ the circle — tap to complete */}
-        <IconButton
-          onClick={() => void toggleDone(t)}
-          aria-label={isDone ? "mark as not done" : "mark as done"}
-          sx={{
-            mt: 0.25,
-            width: 30,
-            height: 30,
-            p: 0,
-            border: 2,
-            borderColor: isDone ? "primary.main" : PRIORITY_COLOR[t.priority] ?? "divider",
-            bgcolor: isDone ? "primary.main" : "transparent",
-            color: "background.default",
-            transition: "all .25s cubic-bezier(.16,1,.3,1)",
-            "&:hover": { bgcolor: isDone ? "primary.main" : "action.hover" },
-            "&:active": { transform: "scale(.85)" },
-          }}
-        >
-          <CheckIcon sx={{ fontSize: 18, transform: isDone ? "scale(1)" : "scale(0)", transition: "transform .3s cubic-bezier(.34,1.56,.64,1)" }} />
-        </IconButton>
-
+        <Box sx={{ pt: 0.25 }}>
+          <TodoCheck done={isDone} priority={priority} onToggle={() => void toggle(t)} />
+        </Box>
         <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
           <Typography
             sx={{
@@ -166,12 +125,14 @@ export default function TasksPage() {
           >
             {t.title}
           </Typography>
-          {t.description && (
-            <Typography sx={{ fontSize: 13.5, color: "text.secondary", mt: 0.25, overflowWrap: "anywhere" }}>{t.description}</Typography>
+          {t.content && (
+            <Typography sx={{ fontSize: 13.5, color: "text.secondary", mt: 0.25, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+              {t.content}
+            </Typography>
           )}
-          {(t.dueDate || t.priority === "high") && (
+          {(t.todo?.dueAt || priority === "high") && (
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 0.75 }}>
-              {t.dueDate && (
+              {t.todo?.dueAt && (
                 <Stack
                   direction="row"
                   spacing={0.5}
@@ -179,21 +140,21 @@ export default function TasksPage() {
                   sx={{ fontSize: 12.5, color: !isDone && state === "overdue" ? "error.main" : !isDone && state === "today" ? "primary.main" : "text.secondary", fontWeight: 500 }}
                 >
                   <EventOutlinedIcon sx={{ fontSize: 15 }} />
-                  <span>{friendlyDate(t.dueDate)}</span>
+                  <span>{friendlyDue(t.todo.dueAt)}</span>
                 </Stack>
               )}
-              {t.priority === "high" && (
-                <Typography sx={{ fontSize: 12.5, color: PRIORITY_COLOR.high, fontWeight: 600 }}>High priority</Typography>
-              )}
+              {priority === "high" && <Typography sx={{ fontSize: 12.5, color: PRIORITY_COLOR.high, fontWeight: 600 }}>High priority</Typography>}
             </Stack>
           )}
         </Box>
-
         <Tooltip title="Delete">
           <IconButton
             className="row-delete"
             aria-label="delete task"
-            onClick={() => setToDelete(t)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setToDelete(t);
+            }}
             sx={{ opacity: { xs: 1, md: 0 }, transition: "opacity .2s", color: "text.secondary" }}
           >
             <DeleteOutlineIcon fontSize="small" />
@@ -254,8 +215,38 @@ export default function TasksPage() {
         ))}
       </Stack>
 
-      {loading && !data && <LinearProgress sx={{ mb: 2 }} />}
+      {/* ✅ one-time: move the old Tasks into the Vault (copies — the originals stay as a backup) */}
+      {pendingImport > 0 && (
+        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2, p: 1.75, borderRadius: 4, bgcolor: "surface.container", color: "surface.onContainer" }}>
+          <Typography sx={{ flex: 1, fontSize: 14 }}>
+            You have <b>{pendingImport}</b> task{pendingImport === 1 ? "" : "s"} from the old Tasks list. Move them into your Vault?
+          </Typography>
+          <Button
+            variant="contained"
+            size="small"
+            disabled={importing}
+            onClick={async () => {
+              setImporting(true);
+              try {
+                await importOld();
+              } finally {
+                setImporting(false);
+              }
+            }}
+          >
+            {importing ? "Moving…" : "Move"}
+          </Button>
+        </Stack>
+      )}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {/* first load: soft placeholder rows (no loading line — it disturbs the page transition) */}
+      {loading && (
+        <Stack spacing={1}>
+          {[0, 1, 2].map((i) => (
+            <Box key={i} sx={{ height: 60, borderRadius: 4, bgcolor: "surface.main", opacity: 0.55 }} />
+          ))}
+        </Stack>
+      )}
 
       <Stack spacing={1}>{shown.map(row)}</Stack>
 
@@ -303,9 +294,8 @@ export default function TasksPage() {
           <Box sx={{ mt: 1 }}>
             <TaskForm
               formId="new-task-form"
-              hideSubmit
               onCreate={async (input) => {
-                await addTask(input);
+                await add(input);
                 setFormOpen(false);
               }}
             />
@@ -337,7 +327,7 @@ export default function TasksPage() {
             color="error"
             variant="contained"
             onClick={async () => {
-              if (toDelete) await removeTask(toDelete._id);
+              if (toDelete) await remove(toDelete._id);
               setToDelete(null);
             }}
           >

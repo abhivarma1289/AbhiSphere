@@ -95,6 +95,18 @@ export class NotesController {
     return this.notes.createVoiceNote(req.user.uid, audio, body.lang);
   }
 
+  /** ✅ Wave 2: how many old tasks still need moving into the Vault */
+  @Get('import-tasks')
+  pendingTaskImport(@Req() req: AuthedRequest) {
+    return this.notes.pendingTaskImport(req.user.uid);
+  }
+
+  /** ✅ Wave 2: copy my old tasks into notes (safe to run twice — no duplicates) */
+  @Post('import-tasks')
+  importTasks(@Req() req: AuthedRequest) {
+    return this.notes.importTasks(req.user.uid);
+  }
+
   /**
    * The ORIGINAL uploaded file (PDF, photo, DOCX…).
    * ?download=1 → "save as" (attachment); otherwise shown in the browser (inline).

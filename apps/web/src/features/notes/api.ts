@@ -1,5 +1,5 @@
 import { getIdToken } from "../../lib/authToken";
-import type { Note, NoteInput, Paginated, SearchHit } from "./types";
+import type { Note, NoteInput, Paginated, SearchHit, VaultType } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
@@ -23,9 +23,23 @@ async function authFetch(path: string, init: RequestInit = {}) {
   return res.json();
 }
 
-export function listNotes(tag?: string): Promise<Paginated<Note>> {
-  const qs = tag ? `?tag=${encodeURIComponent(tag)}` : "";
-  return authFetch(`/notes${qs}`);
+export function listNotes(
+  filter: { tag?: string; type?: VaultType; done?: boolean; dueBefore?: string; dueAfter?: string; limit?: number } = {},
+): Promise<Paginated<Note>> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(filter)) if (v !== undefined && v !== "") qs.set(k, String(v));
+  const q = qs.toString();
+  return authFetch(`/notes${q ? `?${q}` : ""}`);
+}
+
+/** ✅ Wave 2: how many old tasks still need moving into the Vault */
+export function pendingTaskImport(): Promise<{ pending: number }> {
+  return authFetch("/notes/import-tasks");
+}
+
+/** ✅ Wave 2: copy old tasks into notes (safe to run twice) */
+export function importTasks(): Promise<{ moved: number }> {
+  return authFetch("/notes/import-tasks", { method: "POST" });
 }
 
 /** Upload a document → saved as a note; its chunks become searchable. */

@@ -9,7 +9,9 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Collection, FilterQuery, Model } from 'mongoose';
-import { FileSource, Note, NoteDocument } from './schemas/note.schema';
+import { FileSource, Note, NoteDocument, Todo } from './schemas/note.schema';
+import { Task, TaskDocument } from '../tasks/schemas/task.schema';
+import type { TodoDto } from './dto/todo.dto';
 import { NoteChunk, NoteChunkDocument } from './schemas/note-chunk.schema';
 import { chunkText } from './chunking';
 import {
@@ -37,13 +39,35 @@ function cleanTags(tags?: string[]): string[] | undefined {
   return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
+/**
+ * TodoDto (what the browser sent) + the current to-do → the new to-do.
+ * Only the fields that were sent change; `doneAt` is set when ticked, cleared when un-ticked.
+ */
+function toTodo(input: TodoDto, current?: Todo): Todo {
+  const done = input.done ?? current?.done ?? false;
+  const dueAt =
+    input.dueAt === undefined
+      ? current?.dueAt
+      : input.dueAt
+        ? new Date(input.dueAt)
+        : undefined;
+  return {
+    done,
+    priority: input.priority ?? current?.priority ?? 'medium',
+    ...(dueAt ? { dueAt } : {}),
+    ...(done
+      ? { doneAt: current?.done ? (current.doneAt ?? new Date()) : new Date() }
+      : {}),
+  };
+}
+
 /** How many notes to embed per request (providers limit batch size). */
 const BATCH_SIZE = 50;
 
 /** One search result: the note fields we return + how close it was (0–1). */
 export type SearchHit = Pick<
   Note,
-  'title' | 'content' | 'tags' | 'pinned' | 'source'
+  'title' | 'content' | 'tags' | 'pinned' | 'source' | 'todo'
 > & {
   _id: unknown;
   createdAt: Date;
@@ -215,6 +239,7 @@ export class NotesService implements OnModuleInit {
     @InjectModel(Note.name) private readonly noteModel: Model<NoteDocument>,
     @InjectModel(NoteChunk.name)
     private readonly chunkModel: Model<NoteChunkDocument>,
+    @InjectModel(Task.name) private readonly taskModel: Model<TaskDocument>,
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
     private readonly ocr: OcrService,
     private readonly files: FileStorageService,
@@ -322,6 +347,7 @@ export class NotesService implements OnModuleInit {
       content: dto.content ?? '',
       tags: cleanTags(dto.tags) ?? [],
       pinned: dto.pinned ?? false,
+      ...(dto.todo ? { todo: toTodo(dto.todo) } : {}),
     });
 
     await this.embedAndStore(note._id.toString(), note.title, note.content);
@@ -334,12 +360,34 @@ export class NotesService implements OnModuleInit {
     const filter: FilterQuery<NoteDocument> = { userId };
     if (query.tag) filter.tags = query.tag.toLowerCase();
 
+    // ✅ Wave 2: one Vault, filtered by kind
+    if (query.type === 'task') filter.todo = { $exists: true };
+    if (query.type === 'note')
+      Object.assign(filter, {
+        todo: { $exists: false },
+        source: { $exists: false },
+      });
+    if (query.type === 'voice') filter['source.kind'] = 'voice';
+    if (query.type === 'document') filter['source.kind'] = 'file';
+    if (query.done !== undefined) filter['todo.done'] = query.done;
+    if (query.dueBefore || query.dueAfter) {
+      filter['todo.dueAt'] = {
+        ...(query.dueBefore ? { $lt: new Date(query.dueBefore) } : {}),
+        ...(query.dueAfter ? { $gte: new Date(query.dueAfter) } : {}),
+      };
+    }
+
     const page = query.page ?? 1;
     const limit = query.limit ?? 50;
     const [items, total] = await Promise.all([
       this.noteModel
         .find(filter)
-        .sort({ pinned: -1, updatedAt: -1 })
+        // tasks: open first, soonest due first · everything else: pinned, newest
+        .sort(
+          query.type === 'task'
+            ? { 'todo.done': 1, 'todo.dueAt': 1, updatedAt: -1 }
+            : { pinned: -1, updatedAt: -1 },
+        )
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
@@ -356,15 +404,31 @@ export class NotesService implements OnModuleInit {
 
   async update(userId: string, id: string, dto: UpdateNoteDto) {
     // Copy ONLY allowed fields — never spread client input into a DB write.
-    const update: Partial<Pick<Note, 'title' | 'content' | 'tags' | 'pinned'>> =
-      {};
+    const update: Partial<
+      Pick<Note, 'title' | 'content' | 'tags' | 'pinned' | 'todo'>
+    > = {};
     if (dto.title !== undefined) update.title = dto.title;
     if (dto.content !== undefined) update.content = dto.content;
     if (dto.tags !== undefined) update.tags = cleanTags(dto.tags);
     if (dto.pinned !== undefined) update.pinned = dto.pinned;
 
+    // ✅ to-do part: null = back to a plain note · object = merge with what's there (e.g. just "done: true")
+    let unset: Record<string, 1> | undefined;
+    if (dto.todo === null) unset = { todo: 1 };
+    else if (dto.todo) {
+      const current = await this.noteModel
+        .findOne({ _id: id, userId }, { todo: 1 })
+        .lean();
+      if (!current) throw new NotFoundException('Note not found');
+      update.todo = toTodo(dto.todo, current.todo);
+    }
+
     const doc = await this.noteModel
-      .findOneAndUpdate({ _id: id, userId }, { $set: update }, { new: true })
+      .findOneAndUpdate(
+        { _id: id, userId },
+        { $set: update, ...(unset ? { $unset: unset } : {}) },
+        { new: true },
+      )
       .lean();
     if (!doc) throw new NotFoundException('Note not found');
 
@@ -444,6 +508,7 @@ export class NotesService implements OnModuleInit {
           tags: 1,
           pinned: 1,
           source: 1,
+          todo: 1,
           createdAt: 1,
           updatedAt: 1,
           score: { $meta: 'searchScore' },
@@ -500,6 +565,7 @@ export class NotesService implements OnModuleInit {
           content: 1,
           tags: 1,
           pinned: 1,
+          todo: 1,
           createdAt: 1,
           updatedAt: 1,
           score: { $meta: 'vectorSearchScore' },
@@ -555,7 +621,7 @@ export class NotesService implements OnModuleInit {
 
     const notes = await this.noteModel
       .find({ userId, _id: { $in: [...best.keys()] } }) // 🔒 userId again: never trust ids alone
-      .select('title tags pinned source createdAt updatedAt')
+      .select('title tags pinned source todo createdAt updatedAt') // todo: a voice note can be a task too
       .lean<Omit<SearchHit, 'content' | 'score' | 'chunkIndex'>[]>();
 
     return notes.map((n) => {
@@ -638,6 +704,53 @@ export class NotesService implements OnModuleInit {
     }
 
     return { embedded, failed };
+  }
+
+  // ─────────────── ✅ One Vault: old Tasks → notes (Wave 2) ───────────────
+
+  /** How many of MY old tasks haven't been moved into the Vault yet. */
+  async pendingTaskImport(userId: string) {
+    const pending = await this.taskModel.countDocuments({
+      userId,
+      movedToNoteId: { $exists: false },
+    });
+    return { pending };
+  }
+
+  /**
+   * Copies MY old tasks into notes-with-a-todo. NON-destructive: each task is kept and marked
+   * with `movedToNoteId`, so running this twice never creates duplicates.
+   */
+  async importTasks(userId: string) {
+    const tasks = await this.taskModel
+      .find({ userId, movedToNoteId: { $exists: false } })
+      .lean();
+    let moved = 0;
+    for (const t of tasks) {
+      const done = t.status === 'done';
+      const note = await this.noteModel.create({
+        userId,
+        title: t.title,
+        content: t.description ?? '',
+        tags: [],
+        pinned: false,
+        todo: {
+          done,
+          priority: t.priority ?? 'medium',
+          ...(t.dueDate ? { dueAt: t.dueDate } : {}),
+          ...(done
+            ? { doneAt: (t as { updatedAt?: Date }).updatedAt ?? new Date() }
+            : {}),
+        },
+      });
+      await this.embedAndStore(note._id.toString(), note.title, note.content); // searchable like any note
+      await this.taskModel.updateOne(
+        { _id: t._id, userId },
+        { $set: { movedToNoteId: note._id.toString() } },
+      );
+      moved++;
+    }
+    return { moved };
   }
 
   // ─────────────── 📄 Documents (L3) ───────────────

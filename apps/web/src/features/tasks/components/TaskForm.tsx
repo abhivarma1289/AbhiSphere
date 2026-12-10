@@ -1,62 +1,71 @@
 import { useState } from "react";
-import { Stack, TextField, Button, MenuItem } from "@mui/material";
+import { Chip, Stack, TextField, Typography } from "@mui/material";
+import type { TodoInput, TodoPriority } from "../../notes/types";
 
 type Props = {
-  onCreate: (input: { title: string; description?: string; dueDate?: string; priority?: string }) => Promise<void> | void;
-  /** 📱 full-screen sheet: the Add button lives in the top bar (`<Button form={formId}>`) */
-  formId?: string;
-  hideSubmit?: boolean;
+  onCreate: (input: { title: string; content?: string; todo: TodoInput }) => Promise<void> | void;
+  /** the submit button lives outside (`<Button type="submit" form={formId}>`) */
+  formId: string;
 };
 
-export default function TaskForm({ onCreate, formId, hideSubmit }: Props) {
+const PRIORITIES: { value: TodoPriority; label: string; color: string }[] = [
+  { value: "low", label: "Low", color: "#10b981" },
+  { value: "medium", label: "Medium", color: "#f59e0b" },
+  { value: "high", label: "High", color: "#ef4444" },
+];
+
+/** New task = a note with a to-do part: title · optional details · due date AND time · priority. */
+export default function TaskForm({ onCreate, formId }: Props) {
   const [title, setTitle] = useState("");
-  const [priority, setPriority] = useState("medium");
-  const [dueDate, setDueDate] = useState("");
-  const [description, setDescription] = useState("");
+  const [details, setDetails] = useState("");
+  const [due, setDue] = useState(""); // "2026-12-12T18:00" (local time)
+  const [priority, setPriority] = useState<TodoPriority>("medium");
 
   return (
     <Stack
-      direction="column"
-      spacing={2}
+      spacing={2.25}
       component="form"
       id={formId}
-      onSubmit={async (e) => {
+      onSubmit={async (e: React.FormEvent) => {
         e.preventDefault();
         if (!title.trim()) return;
         await onCreate({
           title: title.trim(),
-          description: description || undefined,
-          dueDate: dueDate || undefined,
-          priority,
+          content: details.trim() || undefined,
+          todo: { priority, ...(due ? { dueAt: new Date(due).toISOString() } : {}) },
         });
         setTitle("");
-        setDescription("");
-        setDueDate("");
+        setDetails("");
+        setDue("");
         setPriority("medium");
       }}
     >
-      <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} fullWidth required />
-      <TextField label="Priority" select value={priority} onChange={(e) => setPriority(e.target.value)} >
-        <MenuItem value="low">Low</MenuItem>
-        <MenuItem value="medium">Medium</MenuItem>
-        <MenuItem value="high">High</MenuItem>
-      </TextField>
+      <TextField label="What needs doing?" value={title} onChange={(e) => setTitle(e.target.value)} fullWidth required autoFocus slotProps={{ htmlInput: { maxLength: 160 } }} />
+      <TextField label="Details (optional)" value={details} onChange={(e) => setDetails(e.target.value)} fullWidth multiline minRows={2} />
       <TextField
-        label="Due date"
-        type="date"
-        value={dueDate}
-        onChange={(e) => setDueDate(e.target.value)}
+        label="Due"
+        type="datetime-local"
+        value={due}
+        onChange={(e) => setDue(e.target.value)}
+        helperText="Date and time — e.g. today 6:00 PM"
         slotProps={{ inputLabel: { shrink: true } }}
       />
-      <TextField
-        label="Description"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        fullWidth
-        multiline={hideSubmit}
-        minRows={hideSubmit ? 3 : undefined}
-      />
-      {!hideSubmit && <Button type="submit" variant="contained">Add</Button>}
+      <Stack spacing={1}>
+        <Typography variant="caption" color="text.secondary">
+          Priority
+        </Typography>
+        <Stack direction="row" spacing={1}>
+          {PRIORITIES.map((p) => (
+            <Chip
+              key={p.value}
+              label={p.label}
+              onClick={() => setPriority(p.value)}
+              variant={priority === p.value ? "filled" : "outlined"}
+              sx={priority === p.value ? { bgcolor: p.color, color: "#fff", "&:hover": { bgcolor: p.color } } : { borderColor: p.color, color: p.color }}
+            />
+          ))}
+        </Stack>
+      </Stack>
     </Stack>
   );
 }

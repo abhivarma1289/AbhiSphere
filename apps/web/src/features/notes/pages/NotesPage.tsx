@@ -11,7 +11,7 @@ import {
   Chip,
   IconButton,
   InputAdornment,
-  LinearProgress,
+  CircularProgress,
   Snackbar,
   SpeedDial,
   SpeedDialAction,
@@ -34,12 +34,25 @@ import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import DocumentScannerOutlinedIcon from "@mui/icons-material/DocumentScannerOutlined";
 import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
 import PushPinIcon from "@mui/icons-material/PushPin";
-import { listNotes, reindexDocument, searchNotes, uploadDocument } from "../api";
-import type { Note, SearchHit } from "../types";
+import AppsIcon from "@mui/icons-material/Apps";
+import TaskAltIcon from "@mui/icons-material/TaskAlt";
+import TodoCheck from "../components/TodoCheck";
+import { dueState, friendlyDue } from "../todoUtils";
+import { listNotes, reindexDocument, searchNotes, updateNote, uploadDocument } from "../api";
+import type { Note, SearchHit, VaultType } from "../types";
 import VoiceRecorder from "../components/VoiceRecorder";
 import DictationBar from "../../../components/DictationBar";
 import { useDictation } from "../../voice/useDictation";
 import { useSpeechLang } from "../../voice/speech-langs";
+
+/** ✅ One Vault: what kind of item to show */
+const KINDS: { value: VaultType | null; label: string; icon: React.ReactElement }[] = [
+  { value: null, label: "All", icon: <AppsIcon /> },
+  { value: "note", label: "Notes", icon: <StickyNote2OutlinedIcon /> },
+  { value: "task", label: "Tasks", icon: <TaskAltIcon /> },
+  { value: "voice", label: "Voice", icon: <KeyboardVoiceOutlinedIcon /> },
+  { value: "document", label: "Docs", icon: <DescriptionOutlinedIcon /> },
+];
 
 /** What the phone's "+" offers (top → bottom = farthest → closest to the thumb). */
 const ADD_ACTIONS = [
@@ -77,6 +90,9 @@ export default function NotesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  // ✅ One Vault: All · Notes · Tasks · Voice · Docs (?type=task deep-links here)
+  const [typeFilter, setTypeFilter] = useState<VaultType | null>(() => (params.get("type") as VaultType | null) ?? null);
   const [recorderOpen, setRecorderOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -86,19 +102,18 @@ export default function NotesPage() {
     setLoading(true);
     setError("");
     try {
-      setNotes((await listNotes(tagFilter ?? undefined)).items);
+      setNotes((await listNotes({ tag: tagFilter ?? undefined, type: typeFilter ?? undefined })).items);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load notes");
     } finally {
       setLoading(false);
     }
-  }, [tagFilter]);
+  }, [tagFilter, typeFilter]);
   useEffect(() => {
     void load();
   }, [load]);
 
   // old links (?open=<id>, e.g. a [1] source chip in AI Chat) → the note's own screen
-  const [params] = useSearchParams();
   const openId = params.get("open");
   useEffect(() => {
     if (openId) navigate(`/dashboard/notes/${openId}`, { replace: true });
@@ -198,9 +213,23 @@ export default function NotesPage() {
   // so picking #work doesn't make the other tags disappear (tap another to switch).
   const [allTags, setAllTags] = useState<string[]>([]);
   useEffect(() => {
-    if (tagFilter === null && !loading) setAllTags([...new Set(notes.flatMap((n) => n.tags))].slice(0, 15));
-  }, [notes, tagFilter, loading]);
+    if (tagFilter === null && typeFilter === null && !loading) setAllTags([...new Set(notes.flatMap((n) => n.tags))].slice(0, 15));
+  }, [notes, tagFilter, typeFilter, loading]);
   const openNote = (n: Note) => navigate(`/dashboard/notes/${n._id}`);
+
+  /** ✓ tick a task right on its card — instant on screen, then saved */
+  async function toggleTodo(n: Note) {
+    const done = !n.todo?.done;
+    const flip = (list: Note[]) => list.map((x) => (x._id === n._id && x.todo ? { ...x, todo: { ...x.todo, done } } : x));
+    setNotes((l) => flip(l));
+    setHits((l) => flip(l) as SearchHit[]);
+    try {
+      await updateNote(n._id, { todo: { done } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't update the task");
+      void refresh();
+    }
+  }
   const openNew = () => navigate("/dashboard/notes/new");
 
   return (
@@ -261,6 +290,7 @@ export default function NotesPage() {
                 ),
                 endAdornment: (
                   <InputAdornment position="end">
+                    {searching && <CircularProgress size={18} sx={{ mr: 1 }} />}
                     {query && (
                       <IconButton aria-label="clear search" onClick={() => setQuery("")}>
                         <ClearIcon />
@@ -280,33 +310,52 @@ export default function NotesPage() {
         )}
       </Box>
 
-      {/* filter chips (or the search summary) */}
+      {/* filters: what kind (All · Notes · Tasks · Voice · Docs), then your tags — or the search summary */}
       {activeQuery ? (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2, px: 1 }}>
-          {hits.length} related note{hits.length === 1 ? "" : "s"} for “{activeQuery}”
+          {hits.length} related item{hits.length === 1 ? "" : "s"} for “{activeQuery}”
         </Typography>
       ) : (
-        allTags.length > 0 && (
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ mb: 2, overflowX: "auto", pb: 0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}
-          >
-            <Chip label="All" color={tagFilter ? "default" : "primary"} variant={tagFilter ? "outlined" : "filled"} onClick={() => setTagFilter(null)} />
-            {allTags.map((t) => (
+        <Stack spacing={1} sx={{ mb: 2 }}>
+          <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
+            {KINDS.map((k) => (
               <Chip
-                key={t}
-                label={`#${t}`}
-                color={tagFilter === t ? "primary" : "default"}
-                variant={tagFilter === t ? "filled" : "outlined"}
-                onClick={() => setTagFilter(tagFilter === t ? null : t)}
+                key={k.label}
+                icon={k.icon}
+                label={k.label}
+                color={typeFilter === k.value ? "primary" : "default"}
+                variant={typeFilter === k.value ? "filled" : "outlined"}
+                onClick={() => setTypeFilter(k.value)}
+                sx={{ flexShrink: 0 }}
               />
             ))}
           </Stack>
-        )
+          {allTags.length > 0 && (
+            <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
+              {allTags.map((t) => (
+                <Chip
+                  key={t}
+                  size="small"
+                  label={`#${t}`}
+                  color={tagFilter === t ? "primary" : "default"}
+                  variant={tagFilter === t ? "filled" : "outlined"}
+                  onClick={() => setTagFilter(tagFilter === t ? null : t)}
+                  sx={{ flexShrink: 0 }}
+                />
+              ))}
+            </Stack>
+          )}
+        </Stack>
       )}
 
-      {(loading || uploading || searching) && <LinearProgress sx={{ mb: 2 }} />}
+      {/* first load: soft placeholder cards (no loading line — it disturbs the page transition) */}
+      {loading && notes.length === 0 && (
+        <Box sx={{ columnCount: { xs: 1, sm: 2, lg: 3 }, columnGap: 1.5 }}>
+          {[96, 140, 110, 128].map((h, i) => (
+            <Box key={i} sx={{ height: h, mb: 1.5, borderRadius: 5, bgcolor: "surface.main", opacity: 0.55, breakInside: "avoid" }} />
+          ))}
+        </Box>
+      )}
       {uploading && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2, px: 1 }}>
           Reading your file… scans and photos are read by AI (a few seconds per page)
@@ -348,8 +397,11 @@ export default function NotesPage() {
                 "&:active": { transform: "scale(.985)" },
               }}
             >
-              {/* top: kind · pinned */}
+              {/* top: kind (or ✓ for a task) · pinned */}
               <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                {n.todo ? (
+                  <TodoCheck done={n.todo.done} priority={n.todo.priority} onToggle={() => void toggleTodo(n)} size={26} />
+                ) : (
                 <Box
                   sx={{
                     width: 28,
@@ -363,14 +415,33 @@ export default function NotesPage() {
                 >
                   <kind.icon sx={{ fontSize: 17, color: kind.color }} />
                 </Box>
-                <Typography variant="caption" sx={{ flex: 1, color: "text.secondary", fontWeight: 500 }}>
-                  {kind.label}
+                )}
+                <Typography
+                  variant="caption"
+                  sx={{
+                    flex: 1,
+                    fontWeight: 500,
+                    color: n.todo && !n.todo.done && dueState(n) === "overdue" ? "error.main" : n.todo && !n.todo.done && dueState(n) === "today" ? "primary.main" : "text.secondary",
+                  }}
+                >
+                  {n.todo ? (n.todo.dueAt ? friendlyDue(n.todo.dueAt) : n.todo.done ? "Done" : "Task") : kind.label}
                   {n.source && ` · ${(n.source.size / 1024 / 1024).toFixed(1)} MB`}
                 </Typography>
                 {n.pinned && <PushPinIcon sx={{ fontSize: 16, color: "text.secondary" }} />}
               </Stack>
 
-              <Typography sx={{ fontWeight: 600, fontSize: 16, lineHeight: 1.35, overflowWrap: "anywhere" }}>{n.title}</Typography>
+              <Typography
+                sx={{
+                  fontWeight: 600,
+                  fontSize: 16,
+                  lineHeight: 1.35,
+                  overflowWrap: "anywhere",
+                  textDecoration: n.todo?.done ? "line-through" : "none",
+                  color: n.todo?.done ? "text.secondary" : "text.primary",
+                }}
+              >
+                {n.title}
+              </Typography>
 
               {hit !== null && (
                 <Typography variant="caption" sx={{ display: "block", mt: 0.5, color: "primary.main", fontWeight: 500 }}>

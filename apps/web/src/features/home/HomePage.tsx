@@ -23,7 +23,9 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import TranslateOutlinedIcon from "@mui/icons-material/TranslateOutlined";
-import { listNotes, uploadDocument } from "../notes/api";
+import { listNotes, updateNote, uploadDocument } from "../notes/api";
+import TodoCheck from "../notes/components/TodoCheck";
+import { dueState, endOfToday, friendlyDue } from "../notes/todoUtils";
 import type { Note } from "../notes/types";
 import VoiceRecorder from "../notes/components/VoiceRecorder";
 import { APP_NAME } from "../../config/brand";
@@ -64,6 +66,30 @@ export default function HomePage() {
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // ✅ Today: open tasks due today + anything overdue
+  const [today, setToday] = useState<Note[] | null>(null);
+  async function loadToday() {
+    try {
+      const res = await listNotes({ type: "task", done: false, dueBefore: endOfToday().toISOString(), limit: 20 });
+      setToday(res.items);
+    } catch {
+      setToday([]);
+    }
+  }
+  useEffect(() => {
+    void loadToday();
+  }, []);
+  async function tick(n: Note) {
+    // tick → it shows as done for a moment, then leaves the list
+    setToday((l) => l?.map((x) => (x._id === n._id && x.todo ? { ...x, todo: { ...x.todo, done: true } } : x)) ?? null);
+    try {
+      await updateNote(n._id, { todo: { done: true } });
+      setTimeout(() => setToday((l) => l?.filter((x) => x._id !== n._id) ?? null), 700);
+    } catch {
+      void loadToday();
+    }
+  }
 
   async function loadRecent() {
     try {
@@ -239,8 +265,59 @@ export default function HomePage() {
       </Box>
       {uploading && <LinearProgress sx={{ mt: 1.5 }} />}
 
-      {/* recent notes */}
+      {/* ✅ today */}
       <Stack direction="row" alignItems="center" sx={{ mt: 4, mb: 1.25, px: 0.5, ...enter(7) }}>
+        <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 15 }}>Today</Typography>
+        <ButtonBase component={RouterLink} viewTransition to="/dashboard/tasks" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
+          All tasks
+        </ButtonBase>
+      </Stack>
+      <Stack spacing={1} sx={enter(8)}>
+        {today === null && <Box sx={{ height: 56, borderRadius: 4, bgcolor: "surface.main", opacity: 0.55 }} />}
+        {today?.length === 0 && (
+          <Typography color="text.secondary" sx={{ px: 0.5, fontSize: 14 }}>
+            Nothing due today 🎉
+          </Typography>
+        )}
+        {today?.map((n) => {
+          const overdue = dueState(n) === "overdue";
+          return (
+            <Stack
+              key={n._id}
+              direction="row"
+              alignItems="center"
+              spacing={1.5}
+              onClick={() => navigate(`/dashboard/notes/${n._id}`)}
+              sx={{
+                cursor: "pointer",
+                borderRadius: 4,
+                bgcolor: "surface.main",
+                px: 1.5,
+                py: 1.25,
+                opacity: n.todo?.done ? 0.5 : 1,
+                transition: "opacity .4s, background-color .2s",
+                "&:hover": { bgcolor: "surface.high" },
+              }}
+            >
+              <TodoCheck done={!!n.todo?.done} priority={n.todo?.priority} onToggle={() => void tick(n)} size={28} />
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography noWrap sx={{ fontSize: 15, fontWeight: 500, textDecoration: n.todo?.done ? "line-through" : "none" }}>
+                  {n.title}
+                </Typography>
+                {n.todo?.dueAt && (
+                  <Typography sx={{ fontSize: 12.5, fontWeight: 500, color: overdue ? "error.main" : "primary.main" }}>
+                    {overdue ? "Overdue · " : ""}
+                    {friendlyDue(n.todo.dueAt)}
+                  </Typography>
+                )}
+              </Box>
+            </Stack>
+          );
+        })}
+      </Stack>
+
+      {/* recent notes */}
+      <Stack direction="row" alignItems="center" sx={{ mt: 4, mb: 1.25, px: 0.5, ...enter(9) }}>
         <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 15 }}>Recent</Typography>
         <ButtonBase component={RouterLink}
  viewTransition to="/dashboard/notes" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
@@ -261,7 +338,7 @@ export default function HomePage() {
             <ButtonBase
               key={n._id}
               onClick={() => navigate(`/dashboard/notes/${n._id}`)}
-              sx={{ borderRadius: 4, bgcolor: "surface.main", px: 1.75, py: 1.5, gap: 1.5, justifyContent: "flex-start", textAlign: "left", "&:hover": { bgcolor: "surface.high" }, ...enter(8 + ri) }}
+              sx={{ borderRadius: 4, bgcolor: "surface.main", px: 1.75, py: 1.5, gap: 1.5, justifyContent: "flex-start", textAlign: "left", "&:hover": { bgcolor: "surface.high" }, ...enter(10 + ri) }}
             >
               <Box sx={{ width: 38, height: 38, flexShrink: 0, borderRadius: 3, bgcolor: "surface.high", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <Icon sx={{ fontSize: 20, color: "text.secondary" }} />
@@ -280,8 +357,8 @@ export default function HomePage() {
       </Stack>
 
       {/* more */}
-      <Typography sx={{ mt: 4, mb: 1.25, px: 0.5, fontWeight: 600, fontSize: 15, ...enter(12) }}>More</Typography>
-      <Stack sx={{ bgcolor: "surface.main", borderRadius: 5, overflow: "hidden", mb: 2, ...enter(13) }}>
+      <Typography sx={{ mt: 4, mb: 1.25, px: 0.5, fontWeight: 600, fontSize: 15, ...enter(14) }}>More</Typography>
+      <Stack sx={{ bgcolor: "surface.main", borderRadius: 5, overflow: "hidden", mb: 2, ...enter(15) }}>
         {MORE.map((m, i) => (
           <ButtonBase
             key={m.to}

@@ -1,4 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { TodoDto } from './todo.dto';
 import {
   ArrayMaxSize,
   IsArray,
@@ -7,6 +9,7 @@ import {
   IsString,
   MaxLength,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export class CreateNoteDto {
@@ -34,4 +37,14 @@ export class CreateNoteDto {
   @IsOptional()
   @IsBoolean()
   pinned?: boolean;
+
+  @ApiPropertyOptional({
+    type: TodoDto,
+    nullable: true,
+    description: 'makes the note a task; null = plain note',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TodoDto)
+  todo?: TodoDto | null;
 }

@@ -30,6 +30,10 @@ export class Task {
     index: true,
   })
   status: TaskStatus;
+
+  /** Wave 2: copied into the Vault as this note (the task itself is kept as a backup) */
+  @Prop()
+  movedToNoteId?: string;
 }
 
 export const TaskSchema = SchemaFactory.createForClass(Task);
