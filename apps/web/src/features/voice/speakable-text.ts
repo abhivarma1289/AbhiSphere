@@ -13,6 +13,7 @@ export function toSpeakableText(markdown: string): string {
     .replace(/^\s*\d+\.\s+/gm, "") // "1. item" → item
     .replace(/(\*\*|__)(.*?)\1/g, "$2") // **bold** → bold
     .replace(/(\*|_)(.*?)\1/g, "$2") // *italic* → italic
+    .replace(/\s?\[\d+\]/g, "") // [1] citation markers → silent
     .replace(/\n{2,}/g, ". ") // paragraph break → pause
     .replace(/\s+/g, " ")
     .trim();
@@ -26,4 +27,15 @@ export function toSpeakableText(markdown: string): string {
 export function splitIntoSentences(text: string): string[] {
   const parts = text.match(/[^.!?।]+[.!?।]*/g) ?? [];
   return parts.map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * Which voice to use for this text: the SCRIPT decides (a Hindi note gets a Hindi
+ * voice even if "I speak" is English); plain Latin text → English in the user's accent.
+ */
+export function langForText(text: string, preferred: string): string {
+  if (/[\u0C00-\u0C7F]/.test(text)) return "te-IN"; // Telugu script
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta-IN"; // Tamil script
+  if (/[\u0900-\u097F]/.test(text)) return "hi-IN"; // Devanagari (Hindi)
+  return preferred.startsWith("en") ? preferred : "en-IN";
 }

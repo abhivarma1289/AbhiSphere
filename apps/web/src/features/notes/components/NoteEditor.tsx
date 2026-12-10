@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -15,6 +16,7 @@ import type { Note, NoteInput } from "../types";
 import OriginalFile from "./OriginalFile";
 import SheetTopBar from "../../../components/SheetTopBar";
 import { useBackButton } from "../../../lib/useBackButton";
+import SpeakButton from "../../voice/SpeakButton";
 
 type Props = {
   open: boolean;
@@ -74,9 +76,12 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
           title={heading}
           onBack={onClose}
           action={
-            <Button variant="contained" onClick={handleSave} disabled={!canSave}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
+            <>
+              {note && <SpeakButton text={`${title}. ${content}`} size="medium" />}
+              <Button variant="contained" onClick={handleSave} disabled={!canSave}>
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            </>
           }
         />
       ) : (
@@ -113,6 +118,8 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
       </DialogContent>
       {!fullScreen && (
         <DialogActions>
+          {note && <SpeakButton text={`${title}. ${content}`} variant="button" />}
+          <Box sx={{ flex: 1 }} />
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="contained" onClick={handleSave} disabled={!canSave}>
             {saving ? "Saving…" : "Save"}

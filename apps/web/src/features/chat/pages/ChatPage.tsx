@@ -42,6 +42,7 @@ import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
 import { useSpeechLang } from "../../voice/speech-langs";
 import { usePageHeader } from "../../../layouts/header";
 import { useBackButton } from "../../../lib/useBackButton";
+import SpeakButton from "../../voice/SpeakButton";
 
 const SUGGESTIONS = [
   "Plan my day in 5 bullet points",
@@ -374,6 +375,12 @@ export default function ChatPage() {
                         <Typography color="text.secondary">Thinking…</Typography>
                       ) : (
                         <ReactMarkdown>{m.content}</ReactMarkdown>
+                      )}
+                      {/* 🔊 read this answer aloud (once it has finished streaming) */}
+                      {!mine && m.content && !(streaming && i === messages.length - 1) && (
+                        <Box sx={{ display: "flex", justifyContent: "flex-end", mt: -0.5, mb: -0.75, mr: -1 }}>
+                          <SpeakButton text={m.content} />
+                        </Box>
                       )}
                       {/* RAG sources: [1] Note title — tap to open the note */}
                       {!mine && m.sources && m.sources.length > 0 && (
