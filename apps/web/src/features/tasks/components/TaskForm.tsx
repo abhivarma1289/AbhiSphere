@@ -16,7 +16,7 @@ export default function TaskForm({ onCreate, formId, hideSubmit }: Props) {
 
   return (
     <Stack
-      direction={{ xs: "column", sm: "row" }}
+      direction="column"
       spacing={2}
       component="form"
       id={formId}
@@ -36,7 +36,7 @@ export default function TaskForm({ onCreate, formId, hideSubmit }: Props) {
       }}
     >
       <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} fullWidth required />
-      <TextField label="Priority" select value={priority} onChange={(e) => setPriority(e.target.value)} sx={{ minWidth: { sm: 150 } }}>
+      <TextField label="Priority" select value={priority} onChange={(e) => setPriority(e.target.value)} >
         <MenuItem value="low">Low</MenuItem>
         <MenuItem value="medium">Medium</MenuItem>
         <MenuItem value="high">High</MenuItem>
@@ -46,8 +46,7 @@ export default function TaskForm({ onCreate, formId, hideSubmit }: Props) {
         type="date"
         value={dueDate}
         onChange={(e) => setDueDate(e.target.value)}
-        InputLabelProps={{ shrink: true }}
-        sx={{ minWidth: { sm: 190 } }}
+        slotProps={{ inputLabel: { shrink: true } }}
       />
       <TextField
         label="Description"

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Task } from "./types";
 import type { Paginated } from "./types";
-import { listTasks, createTask, deleteTask } from "./api";
+import { listTasks, createTask, deleteTask, updateTask } from "./api";
 
 export function useTasks() {
   const [data, setData] = useState<Paginated<Task> | null>(null);
@@ -14,8 +14,8 @@ export function useTasks() {
       setError(null);
       const res = await listTasks({ page: 1, limit: 50 });
       setData(res);
-    } catch (e: any) {
-      setError(e?.message ?? "Failed to load tasks");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load tasks");
     } finally {
       setLoading(false);
     }
@@ -40,5 +40,17 @@ export function useTasks() {
     await refresh();
   }
 
-  return { data, loading, error, refresh, addTask, removeTask };
+  /** ✓ done ↔ to-do — updates the screen FIRST (feels instant), then saves; rolls back if saving fails */
+  async function toggleDone(task: Task) {
+    const status = task.status === "done" ? "todo" : "done";
+    setData((d) => d && { ...d, items: d.items.map((t) => (t._id === task._id ? { ...t, status } : t)) });
+    try {
+      await updateTask(task._id, { status });
+    } catch (e) {
+      setData((d) => d && { ...d, items: d.items.map((t) => (t._id === task._id ? task : t)) });
+      setError(e instanceof Error ? e.message : "Could not update the task");
+    }
+  }
+
+  return { data, loading, error, refresh, addTask, removeTask, toggleDone };
 }

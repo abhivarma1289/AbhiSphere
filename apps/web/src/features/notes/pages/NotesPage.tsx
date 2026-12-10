@@ -1,8 +1,10 @@
+import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   Alert,
   Backdrop,
+  Portal,
   Box,
   Button,
   ButtonBase,
@@ -70,7 +72,7 @@ function kindOf(n: Note) {
 export default function NotesPage() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md")); // same breakpoint as the tab bar
-  const navigate = useNavigate();
+  const navigate = useSmoothNavigate(); // page changes cross-fade
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -330,9 +332,12 @@ export default function NotesPage() {
                 width: "100%",
                 breakInside: "avoid",
                 // ✨ cards appear in a gentle wave (first 12 only — the rest are below the fold)
-                animation: `cardIn .4s cubic-bezier(.2,.8,.2,1) ${Math.min(ni, 12) * 35}ms backwards`,
-                "@keyframes cardIn": { from: { opacity: 0, transform: "translateY(10px) scale(.98)" }, to: { opacity: 1, transform: "none" } },
-                "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                animation: `cardIn .8s cubic-bezier(.22,1,.36,1) ${200 + Math.min(ni, 12) * 60}ms backwards`,
+                "@keyframes cardIn": {
+                  from: { opacity: 0, transform: "translateY(14px) scale(.98)" },
+                  to: { opacity: 1, transform: "none" },
+                },
+                "html[data-motion='reduced'] &": { animation: "none" },
                 mb: 1.5,
                 textAlign: "left",
                 bgcolor: "surface.main",
@@ -439,7 +444,8 @@ export default function NotesPage() {
 
       {/* 📱 one "+" → Write a note · Voice note · Upload */}
       {isMobile && (
-        <>
+        // Portal = rendered at the end of <body>, outside the animated page → never jumps
+        <Portal>
           <Backdrop open={addOpen} onClick={() => setAddOpen(false)} sx={{ zIndex: (t) => t.zIndex.speedDial - 1 }} />
           <SpeedDial
             ariaLabel="add"
@@ -468,7 +474,7 @@ export default function NotesPage() {
               />
             ))}
           </SpeedDial>
-        </>
+        </Portal>
       )}
 
       <VoiceRecorder

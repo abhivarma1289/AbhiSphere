@@ -6,6 +6,9 @@ import createEmotionCache from "./emotionCache";
 import "./config/firebase"; // start Firebase BEFORE anything calls getAuth() (was hidden in a debug import)
 import "./global.css"; // optional plain CSS file for small tweaks
 import { AppThemeProvider } from "./theme/ThemeProvider";
+import { initMotion } from "./lib/motion";
+
+initMotion(); // <html data-motion="full|reduced"> — one switch for every animation
 
 const cache = createEmotionCache();
 

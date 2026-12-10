@@ -1,3 +1,4 @@
+import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -24,7 +25,8 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import StopIcon from "@mui/icons-material/Stop";
 import ReactMarkdown from "react-markdown";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import { getAuth } from "firebase/auth";
 import { setAmbientBusy } from "../../../theme/ambient";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import {
@@ -51,6 +53,7 @@ import MicNoneOutlinedIcon from "@mui/icons-material/MicNoneOutlined";
 import DictationBar from "../../../components/DictationBar";
 import { useDictation } from "../../voice/useDictation";
 import { APP_NAME } from "../../../config/brand";
+import { firstNameOf } from "../../../lib/userName";
 
 /** Messages, header and composer share one centred column → their edges line up. */
 const COLUMN = 800;
@@ -126,7 +129,7 @@ export default function ChatPage() {
     },
   };
   const [toDelete, setToDelete] = useState<ConversationSummary | "all" | null>(null);
-  const navigate = useNavigate();
+  const navigate = useSmoothNavigate(); // page changes cross-fade
 
   // 📚 RAG switch — remembered on this device (a convenience, so localStorage is fine)
   const [useNotes, setUseNotes] = useState<boolean>(() => {
@@ -431,6 +434,7 @@ export default function ChatPage() {
   );
 
   const activeTitle = conversations.find((c) => c._id === activeId)?.title ?? "New chat";
+  const firstName = firstNameOf(getAuth().currentUser);
 
   // 📱 phones: chat title + "your chats" + "new chat" live in the app's top bar
   usePageHeader(
@@ -541,8 +545,13 @@ export default function ChatPage() {
                   component="span"
                   sx={{ background: (t) => t.palette.brand.gradient, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}
                 >
-                  How can I help?
+                  {firstName ? `Hey ${firstName},` : "How can I help?"}
                 </Box>
+                {firstName && (
+                  <Box component="span" sx={{ display: "block", color: "text.disabled" }}>
+                    how can I help?
+                  </Box>
+                )}
               </Typography>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" }, gap: 1 }}>
                 {SUGGESTIONS.map((s) => (
@@ -582,7 +591,7 @@ export default function ChatPage() {
                         from: { opacity: 0, transform: mine ? "translateX(12px)" : "translateY(8px)" },
                         to: { opacity: 1, transform: "none" },
                       },
-                      "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                      "html[data-motion='reduced'] &": { animation: "none" },
                     }}
                   >
                     <Box

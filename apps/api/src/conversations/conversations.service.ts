@@ -31,6 +31,21 @@ const SYSTEM_PROMPT =
   "You are AuraOrbit's personal assistant. Be friendly, clear and concise. " +
   'Use markdown (lists, bold) when it helps readability.';
 
+/**
+ * "The user's name is Abhi…" — first name only, cleaned (it goes into the PROMPT, so no newlines,
+ * no instructions smuggled in through a display name), and used naturally, not in every message.
+ */
+function nameLine(name?: string): string {
+  const first = (name ?? '')
+    .replace(/[^\p{L}\p{M}' -]/gu, '') // letters (any language), spaces, ' and - only
+    .trim()
+    .split(/\s+/)[0]
+    ?.slice(0, 30);
+  return first
+    ? `\n\nThe user's first name is ${first}. Address them by name naturally — e.g. greet them with "Hey ${first}" at the start of a conversation — but not in every message.`
+    : '';
+}
+
 /** Extra rules when "Use my notes" is ON — same rules as playground 10. */
 const RAG_RULES =
   "\n\nThe user's LATEST message contains their notes inside <sources>. " +
@@ -157,6 +172,7 @@ export class ConversationsService {
     userId: string,
     conversation: { _id: unknown; messages: StoredMessage[] },
     sources: NoteSource[] | null = null, // null = "Use my notes" is OFF
+    userName?: string, // from the login token — so the AI can say "Hey Abhi"
   ): AsyncGenerator<string> {
     // a) Build conversation context
     const messages = this.buildContext(conversation.messages);
@@ -170,7 +186,9 @@ export class ConversationsService {
         lastMessage.content = this.buildRagPrompt(lastMessage.content, sources);
       }
     }
-    const system = sources !== null ? SYSTEM_PROMPT + RAG_RULES : SYSTEM_PROMPT;
+    const system =
+      (sources !== null ? SYSTEM_PROMPT + RAG_RULES : SYSTEM_PROMPT) +
+      nameLine(userName);
     // b) Store the complete AI response
     let full = '';
 

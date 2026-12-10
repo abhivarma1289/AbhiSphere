@@ -150,13 +150,13 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [ ] Single `lib/firebase.ts`, `lib/auth.ts`, `AuthProvider`/`useAuth`
 - [ ] `apiClient` with token + 401 retry; TanStack Query setup
 - [x] Remove debug globals (`window.getToken`, `pingHealth`) + explicit Firebase init import — 2026-12-10
-- [ ] Fix `/login` flicker
+- [x] Fix `/login` flicker — branded splash while the login check runs (2026-12-10)
 - **Learn:** React context, custom hooks, token lifecycle, server-state caching
 
 ### 0.5 Login options
 - [ ] Microsoft SSO (Azure app registration + Firebase provider)
 - [ ] Password reset, email verification
-- [ ] Polished Login/Signup UI
+- [x] Polished Login/Signup UI — friendly errors, show/hide password, strength meter, Google on both (2026-12-10)
 - **Learn:** OAuth 2.0 / OpenID Connect basics, popup vs redirect flows
 
 ### 0.6 Shared conventions

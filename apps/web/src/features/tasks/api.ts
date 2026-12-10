@@ -45,3 +45,13 @@ export async function deleteTask(id: string): Promise<{ ok: true }> {
   if (!res.ok) throw new Error(`Delete task failed: ${res.status}`);
   return res.json();
 }
+
+/** Change a task (e.g. mark it done: { status: "done" }). */
+export async function updateTask(
+  id: string,
+  body: Partial<Pick<Task, "title" | "description" | "dueDate" | "priority" | "status">>,
+): Promise<Task> {
+  const res = await authFetch(`${API_URL}/tasks/${id}`, { method: "PUT", body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`Update task failed: ${res.status}`);
+  return res.json();
+}

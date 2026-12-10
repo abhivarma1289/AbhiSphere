@@ -1,39 +1,53 @@
+import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 import { useRef, useState } from "react";
 import {
   Alert,
   Box,
+  Button,
+  Chip,
+  Collapse,
   IconButton,
-  InputAdornment,
-  MenuItem,
-  Paper,
+  InputBase,
+  Snackbar,
   Stack,
-  TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
-import MicIcon from "@mui/icons-material/Mic";
-import MicOffIcon from "@mui/icons-material/MicOff";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import StopIcon from "@mui/icons-material/Stop";
-import VolumeUpIcon from "@mui/icons-material/VolumeUp";
-import VolumeOffIcon from "@mui/icons-material/VolumeOff";
+import MicNoneOutlinedIcon from "@mui/icons-material/MicNoneOutlined";
+import ContentCopyOutlinedIcon from "@mui/icons-material/ContentCopyOutlined";
+import NoteAddOutlinedIcon from "@mui/icons-material/NoteAddOutlined";
+import SpellcheckIcon from "@mui/icons-material/Spellcheck";
+import ShortTextIcon from "@mui/icons-material/ShortText";
+import CompressIcon from "@mui/icons-material/Compress";
+import ExpandIcon from "@mui/icons-material/Expand";
+import AutorenewIcon from "@mui/icons-material/Autorenew";
+import MoodIcon from "@mui/icons-material/Mood";
+import TranslateIcon from "@mui/icons-material/Translate";
+import LightbulbOutlinedIcon from "@mui/icons-material/LightbulbOutlined";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import ReactMarkdown from "react-markdown";
 import { streamTransform } from "../api";
-import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
-import { SPEECH_LANGS, useSpeechLang } from "../../voice/speech-langs";
-import { useSpeechSynthesis } from "../../voice/useSpeechSynthesis";
+import { createNote } from "../../notes/api";
+import SpeakButton from "../../voice/SpeakButton";
+import DictationBar from "../../../components/DictationBar";
+import { useDictation } from "../../voice/useDictation";
+import { useSpeechLang } from "../../voice/speech-langs";
 
 // Must match the backend's OPERATION_INSTRUCTIONS / TONES keys (the API validates them).
 const OPERATIONS = [
-  { value: "fix-grammar", label: "Fix grammar" },
-  { value: "summarize", label: "Summarize" },
-  { value: "shorten", label: "Shorten" },
-  { value: "expand", label: "Expand" },
-  { value: "rephrase", label: "Rephrase" },
-  { value: "tone", label: "Change tone" },
-  { value: "translate", label: "Translate" },
-  { value: "explain", label: "Explain" },
-  { value: "extract-keywords", label: "Extract keywords" },
+  { value: "fix-grammar", label: "Fix grammar", icon: SpellcheckIcon },
+  { value: "summarize", label: "Summarize", icon: ShortTextIcon },
+  { value: "shorten", label: "Shorten", icon: CompressIcon },
+  { value: "expand", label: "Expand", icon: ExpandIcon },
+  { value: "rephrase", label: "Rephrase", icon: AutorenewIcon },
+  { value: "tone", label: "Change tone", icon: MoodIcon },
+  { value: "translate", label: "Translate", icon: TranslateIcon },
+  { value: "explain", label: "Explain", icon: LightbulbOutlinedIcon },
+  { value: "extract-keywords", label: "Keywords", icon: LocalOfferOutlinedIcon },
 ];
 
 const TONES = ["professional", "friendly", "casual", "formal", "polite", "confident", "humorous"];
@@ -43,42 +57,48 @@ const LANGUAGES = [
   "Gujarati", "Spanish", "French", "German", "Japanese", "Chinese", "Arabic",
 ];
 
-// Translate target name → voice language code, so a Telugu answer is read in a Telugu voice.
-const LANGUAGE_CODES: Record<string, string> = {
-  English: "en-IN", Telugu: "te-IN", Hindi: "hi-IN", Tamil: "ta-IN", Kannada: "kn-IN",
-  Malayalam: "ml-IN", Marathi: "mr-IN", Bengali: "bn-IN", Gujarati: "gu-IN", Spanish: "es-ES",
-  French: "fr-FR", German: "de-DE", Japanese: "ja-JP", Chinese: "zh-CN", Arabic: "ar-SA",
-};
-
 type Status = "idle" | "streaming" | "done" | "error" | "stopped";
 
+const roundButton = {
+  width: 40,
+  height: 40,
+  bgcolor: "text.primary",
+  color: "background.default",
+  "&:hover": { bgcolor: "text.secondary" },
+  "&.Mui-disabled": { bgcolor: "action.disabledBackground", color: "action.disabled" },
+} as const;
+
+/** ✨ AI Tools: pick what to do → write or speak → get a result you can copy, hear, or save as a note. */
 export default function AiAssistantPage() {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+  const navigate = useSmoothNavigate(); // page changes cross-fade
   const [operation, setOperation] = useState("fix-grammar");
-  const [tone, setTone] = useState(""); // empty until the user picks one
+  const [tone, setTone] = useState("");
   const [language, setLanguage] = useState("");
   const [text, setText] = useState("");
   const [output, setOutput] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
-
-  // 🎤 Voice input: each settled sentence is appended to the text box.
-  const [speechLang, setSpeechLang] = useSpeechLang(); // remembered, shared with Notes search
-  const voiceOut = useSpeechSynthesis();
-  const speech = useSpeechRecognition((finalText) =>
-    setText((prev) => (prev ? `${prev.trimEnd()} ${finalText.trim()}` : finalText.trim())),
-  );
-
-  // Holds the current request's AbortController so Stop can cancel it.
+  const [toast, setToast] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
 
+  // 🎤 the app-wide dictation (waves bar, ✓ / ✕)
+  const [speechLang] = useSpeechLang();
+  const dictation = useDictation(speechLang, (words) => setText((prev) => (prev ? `${prev.trimEnd()} ${words}` : words)));
+
+  const streaming = status === "streaming";
+  const missingChoice = (operation === "tone" && !tone) || (operation === "translate" && !language);
+  const canRun = text.trim().length > 0 && !missingChoice;
+  const op = OPERATIONS.find((o) => o.value === operation)!;
+
   async function handleRun() {
+    if (!canRun || streaming) return;
     const controller = new AbortController();
     controllerRef.current = controller;
-    voiceOut.stop(); // don't keep reading the OLD answer
     setOutput("");
     setError("");
     setStatus("streaming");
-
     await streamTransform(
       {
         operation,
@@ -87,7 +107,7 @@ export default function AiAssistantPage() {
         ...(operation === "translate" && language ? { language } : {}),
       },
       {
-        onChunk: (piece) => setOutput((prev) => prev + piece), // append, never add spaces
+        onChunk: (piece) => setOutput((prev) => prev + piece),
         onDone: () => setStatus("done"),
         onError: (message) => {
           setError(message);
@@ -96,7 +116,6 @@ export default function AiAssistantPage() {
       },
       controller.signal,
     );
-
     controllerRef.current = null;
   }
 
@@ -106,250 +125,212 @@ export default function AiAssistantPage() {
     setStatus("stopped");
   }
 
-  const streaming = status === "streaming";
-
-  // Run is only allowed when everything the chosen operation needs is filled in.
-  const missingChoice =
-    (operation === "tone" && !tone) || (operation === "translate" && !language);
-  const canRun = text.trim().length > 0 && !missingChoice;
-
-  // Enter = run, Shift+Enter = new line (like ChatGPT)
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      if (canRun && !streaming && !speech.listening) void handleRun();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(output);
+      setToast("Copied");
+    } catch {
+      setToast("Couldn't copy — select the text instead");
     }
   }
 
-  return (
-    <Stack spacing={2}>
-      <Typography variant="h5">AI Assistant</Typography>
+  async function saveAsNote() {
+    try {
+      const note = await createNote({ title: `${op.label}: ${text.trim().slice(0, 50)}`, content: output, tags: ["ai"] });
+      setToast("Saved to your notes");
+      setTimeout(() => navigate(`/dashboard/notes/${note._id}`), 600);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't save the note");
+    }
+  }
 
-      {/* Phones: 2 compact columns so the text box stays near the top. Desktop: one row. */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(4, max-content)" },
-          gap: { xs: 1.5, sm: 2 },
-          "& .MuiTextField-root": { minWidth: { sm: 170 } },
-        }}
-      >
-        <TextField
-          select
+  const choiceChips = (items: string[], value: string, set: (v: string) => void) => (
+    <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
+      {items.map((v) => (
+        <Chip
+          key={v}
+          label={v.charAt(0).toUpperCase() + v.slice(1)}
           size="small"
-          label="Operation"
-          value={operation}
-          onChange={(e) => setOperation(e.target.value)}
+          color={value === v ? "primary" : "default"}
+          variant={value === v ? "filled" : "outlined"}
+          onClick={() => set(v)}
           disabled={streaming}
-        >
-          {OPERATIONS.map((o) => (
-            <MenuItem key={o.value} value={o.value}>
-              {o.label}
-            </MenuItem>
-          ))}
-        </TextField>
+        />
+      ))}
+    </Stack>
+  );
 
-        {operation === "tone" && (
-          <TextField
-            select
-            size="small"
-            label="Tone"
-            value={tone}
-            onChange={(e) => setTone(e.target.value)}
-            disabled={streaming}
-          >
-            {TONES.map((t) => (
-              <MenuItem key={t} value={t}>
-                {t}
-              </MenuItem>
-            ))}
-          </TextField>
-        )}
-
-        {operation === "translate" && (
-          <TextField
-            select
-            size="small"
-            label="Target language"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            disabled={streaming}
-          >
-            {LANGUAGES.map((l) => (
-              <MenuItem key={l} value={l}>
-                {l}
-              </MenuItem>
-            ))}
-          </TextField>
-        )}
-
-        {speech.supported && (
-          <TextField
-            select
-            size="small"
-            label="I speak"
-            value={speechLang}
-            onChange={(e) => setSpeechLang(e.target.value)}
-            disabled={speech.listening || streaming}
-          >
-            {SPEECH_LANGS.map((l) => (
-              <MenuItem key={l.value} value={l.value}>
-                {l.label}
-              </MenuItem>
-            ))}
-          </TextField>
-        )}
-      </Box>
-
-      <TextField
-        label="Your text"
-        placeholder={
-          speech.listening
-            ? "Listening… speak now"
-            : "Type, or press the mic and speak…  (Enter to run, Shift+Enter for a new line)"
-        }
-        multiline
-        minRows={4}
-        // While listening, show the live "still guessing" words INSIDE the box,
-        // right after what's already there. They become real text once final.
-        value={
-          speech.listening && speech.interim
-            ? `${text}${text ? " " : ""}${speech.interim}`
-            : text
-        }
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={handleKeyDown}
-        helperText={`${text.length} / 5000`}
-        slotProps={{
-          // readOnly (not disabled) while streaming, so the Stop button inside stays clickable
-          // read-only while streaming (Stop stays clickable) and while listening
-          // (the box shows text + live guesses, so typing would mix them up)
-          htmlInput: { maxLength: 5000, readOnly: streaming || speech.listening },
-          input: {
-            // Buttons live INSIDE the box, bottom-right — like ChatGPT
-            endAdornment: (
-              <InputAdornment position="end" sx={{ alignSelf: "flex-end", mb: 1 }}>
-                {speech.listening && (
-                  <Typography
-                    variant="caption"
-                    color="error"
-                    sx={{
-                      mr: 0.5,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 0.5,
-                      // pulsing red dot = "recording"
-                      "&::before": {
-                        content: '""',
-                        width: 8,
-                        height: 8,
-                        borderRadius: "50%",
-                        bgcolor: "error.main",
-                        animation: "pulse 1.2s ease-in-out infinite",
-                      },
-                      "@keyframes pulse": {
-                        "0%, 100%": { opacity: 1 },
-                        "50%": { opacity: 0.3 },
-                      },
-                    }}
-                  >
-                    Listening…
-                  </Typography>
-                )}
-                {speech.supported && (
-                  <Tooltip title={speech.listening ? "Stop listening" : "Speak"}>
-                    <span>
-                      <IconButton
-                        onClick={
-                          speech.listening ? speech.stop : () => speech.start(speechLang)
-                        }
-                        disabled={streaming}
-                        color={speech.listening ? "error" : "default"}
-                      >
-                        {speech.listening ? <MicOffIcon /> : <MicIcon />}
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                )}
-
-                {streaming ? (
-                  <Tooltip title="Stop">
-                    <IconButton onClick={handleStop} color="warning">
-                      <StopIcon />
-                    </IconButton>
-                  </Tooltip>
-                ) : (
-                  <Tooltip title="Run">
-                    <span>
-                      <IconButton
-                        onClick={() => void handleRun()}
-                        disabled={!canRun || speech.listening}
-                        color="primary"
-                      >
-                        <ArrowUpwardIcon />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                )}
-              </InputAdornment>
-            ),
-          },
-        }}
-      />
-
-      {speech.error && <Alert severity="warning">{speech.error}</Alert>}
-      {!speech.supported && (
-        <Typography variant="body2" sx={{ opacity: 0.6 }}>
-          Voice input isn't supported in this browser (try Chrome or Edge).
-        </Typography>
+  return (
+    <Box sx={{ maxWidth: 800, mx: "auto", pb: 4 }}>
+      {!isMobile && (
+        <Box sx={{ mb: 2.5 }}>
+          <Typography variant="h4">AI Tools</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+            Fix, shorten, translate or change the tone of any text.
+          </Typography>
+        </Box>
       )}
 
-      {error && <Alert severity="error">{error}</Alert>}
-      {status === "stopped" && <Alert severity="info">Stopped.</Alert>}
+      {/* what to do — chips with icons, swipe sideways on phones */}
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{ mb: 1.5, overflowX: { xs: "auto", md: "visible" }, flexWrap: { md: "wrap" }, rowGap: 1, pb: 0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}
+      >
+        {OPERATIONS.map((o) => (
+          <Chip
+            key={o.value}
+            icon={<o.icon />}
+            label={o.label}
+            color={operation === o.value ? "primary" : "default"}
+            variant={operation === o.value ? "filled" : "outlined"}
+            onClick={() => setOperation(o.value)}
+            disabled={streaming}
+            sx={{ height: 36, borderRadius: 999, flexShrink: 0 }}
+          />
+        ))}
+      </Stack>
 
-      {(output || streaming) && (
-        <Paper
-          variant="outlined"
+      {/* extra choice for tone / translate — slides open */}
+      <Collapse in={operation === "tone"}>
+        <Box sx={{ mb: 1.5 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
+            Tone
+          </Typography>
+          {choiceChips(TONES, tone, setTone)}
+        </Box>
+      </Collapse>
+      <Collapse in={operation === "translate"}>
+        <Box sx={{ mb: 1.5 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ px: 0.5 }}>
+            Translate to
+          </Typography>
+          {choiceChips(LANGUAGES, language, setLanguage)}
+        </Box>
+      </Collapse>
+
+      {/* composer — the same look as AI Chat */}
+      {dictation.active ? (
+        <DictationBar talking={dictation.talking} onCancel={dictation.cancel} onDone={dictation.done} />
+      ) : (
+        <Box
           sx={{
-            p: { xs: 1.5, sm: 2 },
-            minHeight: 80,
-            overflowWrap: "anywhere", // long words/URLs wrap instead of overflowing
-            "& pre": { overflowX: "auto" }, // code blocks scroll sideways
-            // tidy spacing for Markdown elements (paragraphs, lists, headings)
-            "& > :first-of-type": { mt: 0 },
-            "& p": { my: 1 },
-            "& ul, & ol": { my: 1, pl: 3 },
+            bgcolor: "surface.main",
+            borderRadius: 6,
+            px: 1,
+            pt: 1,
+            pb: 0.75,
+            border: "1px solid transparent",
+            transition: "border-color .2s, box-shadow .2s",
+            "&:focus-within": { borderColor: "divider", boxShadow: "0 4px 18px rgba(0,0,0,.12)" },
           }}
         >
-          {/* Re-rendered on every chunk, so formatting appears while streaming.
-              react-markdown does NOT render raw HTML from the model — safe by default. */}
-          <ReactMarkdown>{output}</ReactMarkdown>
-          {streaming && <span style={{ opacity: 0.5 }}>▍</span>}
-
-          {/* 🔊 only once the answer is complete — reading half an answer would cut off */}
-          {voiceOut.supported && !streaming && output && (
-            <Stack direction="row" justifyContent="flex-end">
-              <Tooltip title={voiceOut.speaking ? "Stop reading" : "Read aloud"}>
-                <IconButton
-                  size="small"
-                  onClick={() =>
-                    voiceOut.speaking
-                      ? voiceOut.stop()
-                      : voiceOut.speak(
-                          output,
-                          operation === "translate"
-                            ? (LANGUAGE_CODES[language] ?? speechLang)
-                            : speechLang,
-                        )
-                  }
-                >
-                  {voiceOut.speaking ? <VolumeOffIcon /> : <VolumeUpIcon />}
+          <InputBase
+            fullWidth
+            multiline
+            minRows={isMobile ? 4 : 5}
+            maxRows={14}
+            placeholder="Paste or type your text… (Enter to run, Shift+Enter for a new line)"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void handleRun();
+              }
+            }}
+            inputProps={{ maxLength: 5000, "aria-label": "your text", readOnly: streaming }}
+            sx={{ px: 1.25, py: 0.75, fontSize: 16, lineHeight: 1.55 }}
+          />
+          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mt: 0.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ pl: 1.25, flex: 1 }}>
+              {missingChoice ? (operation === "tone" ? "Pick a tone above" : "Pick a language above") : `${text.length} / 5000`}
+            </Typography>
+            {dictation.supported && !streaming && (
+              <Tooltip title="Dictate">
+                <IconButton aria-label="dictate" onClick={dictation.start}>
+                  <MicNoneOutlinedIcon />
                 </IconButton>
               </Tooltip>
+            )}
+            {streaming ? (
+              <IconButton aria-label="stop" onClick={handleStop} sx={roundButton}>
+                <StopIcon />
+              </IconButton>
+            ) : (
+              <Tooltip title={op.label}>
+                <span>
+                  <IconButton aria-label="run" onClick={() => void handleRun()} disabled={!canRun} sx={roundButton}>
+                    <ArrowUpwardIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
+          </Stack>
+        </Box>
+      )}
+
+      {dictation.error && <Alert severity="warning" sx={{ mt: 2 }}>{dictation.error}</Alert>}
+      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+      {status === "stopped" && <Alert severity="info" sx={{ mt: 2 }}>Stopped.</Alert>}
+
+      {/* result */}
+      {(output || streaming) && (
+        <Box
+          sx={{
+            mt: 2.5,
+            bgcolor: "surface.main",
+            borderRadius: 6,
+            p: { xs: 2, sm: 2.5 },
+            animation: "resultIn .5s cubic-bezier(.16,1,.3,1) backwards",
+            "@keyframes resultIn": { from: { opacity: 0, transform: "translateY(10px)" }, to: { opacity: 1, transform: "none" } },
+          }}
+        >
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+            <op.icon sx={{ fontSize: 18, color: "primary.main" }} />
+            <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 14 }}>
+              {op.label}
+              {operation === "translate" && language ? ` → ${language}` : ""}
+              {operation === "tone" && tone ? ` → ${tone}` : ""}
+            </Typography>
+          </Stack>
+          <Box
+            sx={{
+              overflowWrap: "anywhere",
+              lineHeight: 1.65,
+              "& pre": { overflowX: "auto" },
+              "& > :first-of-type": { mt: 0 },
+              "& p": { my: 1 },
+              "& ul, & ol": { my: 1, pl: 3 },
+            }}
+          >
+            {/* react-markdown does NOT render raw HTML from the model — safe by default */}
+            <ReactMarkdown>{output}</ReactMarkdown>
+            {streaming && <span style={{ opacity: 0.5 }}>▍</span>}
+          </Box>
+          {!streaming && output && (
+            <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mt: 1.5, flexWrap: "wrap" }}>
+              <Button size="small" startIcon={<ContentCopyOutlinedIcon />} onClick={() => void copy()}>
+                Copy
+              </Button>
+              <Button size="small" startIcon={<NoteAddOutlinedIcon />} onClick={() => void saveAsNote()}>
+                Save as note
+              </Button>
+              <Box sx={{ flex: 1 }} />
+              <SpeakButton text={output} size="medium" />
             </Stack>
           )}
-        </Paper>
+        </Box>
       )}
-    </Stack>
+
+      <Snackbar
+        open={!!toast}
+        autoHideDuration={2500}
+        onClose={() => setToast("")}
+        message={toast}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: "calc(16px + var(--bottom-nav, 0px)) !important", md: 24 } }}
+      />
+    </Box>
   );
 }

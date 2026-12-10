@@ -32,7 +32,7 @@
 | AI track | Structured-output endpoint (L1) · token/cost logging + per-user AI rate limit (L1) · AI chat titles + summarizing old messages (L1.5) · RAG eval set (L3) · STT/TTS provider interfaces + server AI voice (V1/V2 — AI voice needs billing) · **tool calling (L4)** · agents (L5) · realtime voice agent (V3) · MCP server (L6) · production AI: injection defenses, monitoring, cost dashboards (L7) |
 | Foundations | Auth guard + env validation + Helmet + rate limiting (0.2) · user profile on the server: timezone, currency (0.3) · frontend auth cleanup — ~~remove the `window.getToken` debug helper~~ ✅ (0.4) · password reset, email verification, Microsoft login, login screen polish (0.5) · shared types, soft delete + Trash, tags module (0.6) · App Lock PIN (0.8) · **first deploy + CI** (0.9) |
 | Modules | Tasks: categories, archive, Today/Week/Overdue filters · **Expenses** (CRUD, monthly totals, CSV) · **Meetings** (CRUD, AI summary, action item → task) · **Vault** (encrypted credentials + documents) · **Reminders & alarms** · Notes: markdown preview, templates, export · global search ⌘K, Trash, backup export/import, accessibility, tests + Sentry |
-| Design polish | Tasks, AI Tools and Login screens still use the older look |
+| Design polish | ✅ done 2026-12-10 (Tasks redesign with ✓ complete + filters, AI Tools, Login/Sign-up, branded splash) |
 
 ### 0.3 🌱 New scope (shared 2026-12-10 — still growing)
 
@@ -56,7 +56,7 @@ Each wave ends with something you can **use on your phone**. AI parts stay in le
 | Wave | Goal | What's in it | Priority |
 |---|---|---|---|
 | **0. Quick safety** ✅ | Close a risk | Remove `window.getToken` debug helper — **done 2026-12-10** | **P1** |
-| **1. Identity & feel** | Looks and feels like a real app | ~~N1 rename + icon~~ ✅ · ~~N2 PWA~~ ✅ · ~~N3 Home animation~~ ✅ · polish Tasks / AI Tools / Login · ~~N7 sound effects~~ ✅ · ~~N10 voice picker (device voices)~~ ✅ · smooth page transitions ✅ | **P1** |
+| **1. Identity & feel** ✅ | Looks and feels like a real app | ~~N1 rename + icon~~ ✅ · ~~N2 PWA~~ ✅ · ~~N3 Home animation~~ ✅ · ~~polish Tasks / AI Tools / Login~~ ✅ · ~~N7 sound effects~~ ✅ · ~~N10 voice picker (device voices)~~ ✅ · smooth page transitions ✅ | **P1** |
 | **2. One Vault** | Notes and tasks in one place | N4 merge (due time + ✓ on any note) · Today view · task filters (Today / Week / Overdue) | **P1** |
 | **3. AI knows & acts** *(L4)* | Ask and act across the whole app | N5 app-wide index · **tool calling**: "remind me to pay rent on Friday" creates it, with confirm · Expenses CRUD (so the AI can track spending) · structured output · AI chat titles | **P1** |
 | **4. Go live** | Works outside home Wi-Fi | Auth guard, env validation, Helmet + rate limits, AI cost logging · CI · **deploy** (Atlas + Render + Vercel) · real domain | **P1** |

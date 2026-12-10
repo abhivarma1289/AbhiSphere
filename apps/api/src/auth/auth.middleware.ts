@@ -6,6 +6,9 @@ import {
 import { Request, Response, NextFunction } from 'express';
 import { FirebaseService } from '../common/firebase.service';
 
+/** Who is calling — set from the verified Firebase token. */
+export type AuthUser = { uid: string; email?: string; name?: string };
+
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(private readonly firebase: FirebaseService) {}
@@ -31,8 +34,12 @@ export class AuthMiddleware implements NestMiddleware {
 
     try {
       const decoded = await this.firebase.verifyIdToken(token);
-      // @ts-ignore attach user for controllers
-      req.user = { uid: decoded.uid, email: decoded.email };
+      // attach the user for controllers. `name` = display name (Profile, or Google) → "Hey Abhi"
+      (req as Request & { user?: AuthUser }).user = {
+        uid: decoded.uid,
+        email: decoded.email,
+        name: decoded.name as string | undefined,
+      };
       return next();
     } catch {
       throw new UnauthorizedException('Invalid token');

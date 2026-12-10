@@ -1,5 +1,6 @@
+import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -12,6 +13,7 @@ import {
   IconButton,
   InputBase,
   LinearProgress,
+  Portal,
   Stack,
   Tooltip,
   Typography,
@@ -36,7 +38,7 @@ import { usePageHeader } from "../../../layouts/header";
 export default function NoteEditorPage() {
   const { id } = useParams();
   const isNew = id === "new";
-  const navigate = useNavigate();
+  const navigate = useSmoothNavigate(); // page changes cross-fade
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 
@@ -216,6 +218,7 @@ export default function NoteEditorPage() {
 
       {/* 📱 Save: a floating pill at the bottom-centre — appears only when there's something to save */}
       {isMobile && !loading && (
+        <Portal>
         <Box
           sx={{
             position: "fixed",
@@ -246,6 +249,7 @@ export default function NoteEditorPage() {
             {saving ? "Saving…" : "Save"}
           </Button>
         </Box>
+        </Portal>
       )}
 
       <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)}>

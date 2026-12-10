@@ -1,4 +1,5 @@
-import { Outlet, NavLink, Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { useSmoothNavigate } from "../lib/useSmoothNavigate";
+import { Outlet, NavLink, Link as RouterLink, useLocation } from "react-router-dom";
 import {
   AppBar,
   Avatar,
@@ -32,7 +33,7 @@ import ChecklistIcon from "@mui/icons-material/Checklist";
 import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getAuth } from "firebase/auth";
 import { HeaderContext, type HeaderConfig } from "./header";
 import AmbientBackground from "../theme/ambient";
@@ -43,6 +44,7 @@ import { alpha } from "@mui/material/styles";
 const SIDEBAR_WIDTH = 232;
 const SIDEBAR_COLLAPSED = 80;
 const EASE = "cubic-bezier(.2,.8,.2,1)"; // smooth, "settles" at the end
+const SUPPORTS_VIEW_TRANSITIONS = typeof document !== "undefined" && "startViewTransition" in document;
 const BOTTOM_NAV_HEIGHT = 64;
 
 type Page = {
@@ -108,7 +110,7 @@ export default function DashboardLayout() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const { pathname } = useLocation();
-  const navigate = useNavigate();
+  const navigate = useSmoothNavigate(); // page changes cross-fade
 
   const [header, setHeader] = useState<HeaderConfig>({}); // what the current page put in the top bar
 
@@ -140,6 +142,12 @@ export default function DashboardLayout() {
   const showBottomNav = isMobile && !isDetail; // a note being edited gets the whole screen
   const showBack = isMobile && !isTab; // inner pages → ← back one level
   const backTo = isDetail ? section : "/dashboard";
+  // portaled floating buttons live at the end of <body> → give them the tab-bar height too
+  const bottomNav = showBottomNav ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom))` : "0px";
+  useEffect(() => {
+    document.documentElement.style.setProperty("--bottom-nav", bottomNav);
+  }, [bottomNav]);
+
   const tabValue = section === PROFILE ? PROFILE : PAGES.find((p) => p.tab && p.to === section)?.to ?? false;
 
   return (
@@ -165,6 +173,7 @@ export default function DashboardLayout() {
           width: isMobile ? "100%" : `calc(100% - ${sidebarWidth}px)`,
           transition: `left .28s ${EASE}, width .28s ${EASE}`,
           bgcolor: (t) => alpha(t.palette.background.default, isMobile ? 0.72 : 0.6),
+          viewTransitionName: "aura-topbar", // stays still while the page cross-fades
           backdropFilter: "blur(16px) saturate(1.4)",
           pt: "env(safe-area-inset-top)",
         }}
@@ -201,7 +210,8 @@ export default function DashboardLayout() {
               </Typography>
               {header.actions}
               <Tooltip title="Profile & settings">
-                <IconButton component={RouterLink} to={PROFILE} aria-label="profile" sx={{ p: 0.5 }}>
+                <IconButton component={RouterLink}
+ viewTransition to={PROFILE} aria-label="profile" sx={{ p: 0.5 }}>
                   <UserAvatar size={32} active={pathname === PROFILE} />
                 </IconButton>
               </Tooltip>
@@ -225,6 +235,7 @@ export default function DashboardLayout() {
               transition: `width .28s ${EASE}`,
               bgcolor: (t) => alpha(t.palette.surface.main, 0.7),
               backdropFilter: "blur(16px)",
+              viewTransitionName: "aura-sidebar",
             },
           }}
         >
@@ -256,6 +267,7 @@ export default function DashboardLayout() {
               <>
                 <Box
                   component={RouterLink}
+ viewTransition
                   to="/dashboard"
                   sx={{ display: "flex", alignItems: "center", gap: 1.25, flex: 1, minWidth: 0, pl: 1.25, textDecoration: "none", color: "text.primary" }}
                 >
@@ -281,6 +293,7 @@ export default function DashboardLayout() {
                 <Tooltip key={p.to} title={collapsed ? p.label : ""} placement="right">
                   <ListItemButton
                     component={NavLink}
+ viewTransition
                     to={p.to}
                     end
                     aria-label={p.label}
@@ -332,15 +345,27 @@ export default function DashboardLayout() {
             <Box
               key={pathname}
               sx={{
-                // animate `top` + opacity (NOT transform/filter) — those would make the floating
-                // "+" and "Save" buttons jump during the animation
-                position: "relative",
-                animation: `pageIn .45s ${EASE} backwards`,
+                // browsers WITH View Transitions cross-fade the whole page (index.css);
+                // older browsers get this gentle fade-and-settle instead
+                animation: SUPPORTS_VIEW_TRANSITIONS ? "none" : "pageIn .8s cubic-bezier(.22,1,.36,1) backwards",
                 "@keyframes pageIn": {
-                  from: { opacity: 0, top: "12px" },
-                  to: { opacity: 1, top: "0px" },
+                  from: { opacity: 0, transform: "translateY(14px)" },
+                  to: { opacity: 1, transform: "none" },
                 },
-                "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                // ✨ EVERY page builds itself in sections (like the Home intro): its top-level
+                // blocks — header, search, list… — flow in one after another
+                "& > * > *": { animation: "sectionIn .9s cubic-bezier(.16,1,.3,1) backwards" },
+                ...Object.fromEntries(
+                  Array.from({ length: 10 }, (_, i) => [
+                    `& > * > *:nth-child(${i + 1})`,
+                    { animationDelay: `${180 + i * 90}ms` },
+                  ]),
+                ),
+                "@keyframes sectionIn": {
+                  from: { opacity: 0, transform: "translateY(28px)" },
+                  to: { opacity: 1, transform: "none" },
+                },
+                "html[data-motion='reduced'] &": { animation: "none", "& > * > *": { animation: "none" } },
                 height: FULL_WIDTH.includes(section) ? "100%" : undefined,
               }}
             >
@@ -363,6 +388,7 @@ export default function DashboardLayout() {
             bgcolor: (t) => alpha(t.palette.background.default, 0.72),
             backdropFilter: "blur(16px) saturate(1.4)",
             pb: "env(safe-area-inset-bottom)",
+            viewTransitionName: "aura-tabbar",
           }}
         >
           <BottomNavigation

@@ -66,3 +66,56 @@ button:focus-visible {
     background-color: #f9f9f9;
   }
 }
+
+/* ───────────────── Page transitions (View Transitions API) ─────────────────
+   Old page: fades out gently. New page: fades in and settles up into place — slow and soft.
+   The sidebar, top bar and tab bar have their own names → they stay perfectly still. */
+/* a bold but soft change: the old page shrinks back and fades, the new one rises up and grows in */
+::view-transition-old(root) {
+  transform-origin: 50% 30%;
+  animation: aura-page-out 0.42s cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(root) {
+  transform-origin: 50% 30%;
+  animation: aura-page-in 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+@keyframes aura-page-out {
+  to { opacity: 0; transform: scale(0.94); }
+}
+@keyframes aura-page-in {
+  from { opacity: 0; transform: translateY(48px) scale(0.96); }
+}
+::view-transition-group(aura-sidebar),
+::view-transition-group(aura-topbar),
+::view-transition-group(aura-tabbar) {
+  animation: none;
+}
+/* Profile → Animations (Off, or "Follow phone" with the phone's "Remove animations" on) */
+html[data-motion="reduced"]::view-transition-group(*),
+html[data-motion="reduced"]::view-transition-old(*),
+html[data-motion="reduced"]::view-transition-new(*) {
+  animation: none !important;
+}
+
+/* 📱 Phones: native-app style movement (direction set by useSmoothNavigate)
+   forward = new screen slides in from the right, the old one shifts left and dims
+   back    = the reverse                         · tabs keep the soft cross-fade above */
+@media (max-width: 899.95px) {
+  html[data-nav="forward"]::view-transition-old(root) {
+    animation: aura-push-old 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  html[data-nav="forward"]::view-transition-new(root) {
+    animation: aura-push-new 0.5s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  html[data-nav="back"]::view-transition-old(root) {
+    z-index: 1; /* the leaving screen stays on top while it slides away */
+    animation: aura-pop-old 0.45s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  html[data-nav="back"]::view-transition-new(root) {
+    animation: aura-pop-new 0.45s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+}
+@keyframes aura-push-new { from { transform: translateX(100%); box-shadow: -12px 0 30px rgba(0, 0, 0, 0.12); } }
+@keyframes aura-push-old { to { transform: translateX(-25%); opacity: 0.55; } }
+@keyframes aura-pop-old  { to { transform: translateX(100%); box-shadow: -12px 0 30px rgba(0, 0, 0, 0.12); } }
+@keyframes aura-pop-new  { from { transform: translateX(-25%); opacity: 0.55; } }

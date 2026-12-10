@@ -1,5 +1,6 @@
+import { useSmoothNavigate } from "../../lib/useSmoothNavigate";
 import { useEffect, useRef, useState } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import {
   Box,
   ButtonBase,
@@ -26,6 +27,7 @@ import { listNotes, uploadDocument } from "../notes/api";
 import type { Note } from "../notes/types";
 import VoiceRecorder from "../notes/components/VoiceRecorder";
 import { APP_NAME } from "../../config/brand";
+import { firstNameOf } from "../../lib/userName";
 
 /** Quick actions — the things you do most, one tap away. */
 const QUICK = [
@@ -53,10 +55,9 @@ function timeAgo(iso: string): string {
 
 /** 🏠 Home: a friendly greeting, one "Ask" bar, quick actions and your latest notes. */
 export default function HomePage() {
-  const navigate = useNavigate();
+  const navigate = useSmoothNavigate(); // page changes cross-fade
   const user = getAuth().currentUser;
-  const name = (user?.displayName || user?.email?.split("@")[0] || "").split(/[ ._]/)[0];
-  const first = name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
+  const first = firstNameOf(user); // Google name, or from the email
 
   const [recent, setRecent] = useState<Note[] | null>(null);
   const [recorderOpen, setRecorderOpen] = useState(false);
@@ -118,12 +119,12 @@ export default function HomePage() {
     intro
       ? {
           // "backwards" = hidden while waiting, then normal styles (so :active/:hover still work)
-          animation: `homeIn .7s cubic-bezier(.2,.8,.2,1) ${step * 70}ms backwards`,
+          animation: `homeIn .9s cubic-bezier(.22,1,.36,1) ${150 + step * 80}ms backwards`,
           "@keyframes homeIn": {
-            from: { opacity: 0, transform: "translateY(16px)", filter: "blur(6px)" },
-            to: { opacity: 1, transform: "none", filter: "none" },
+            from: { opacity: 0, transform: "translateY(16px)" },
+            to: { opacity: 1, transform: "none" },
           },
-          "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+          "html[data-motion='reduced'] &": { animation: "none" },
         }
       : {};
 
@@ -241,7 +242,8 @@ export default function HomePage() {
       {/* recent notes */}
       <Stack direction="row" alignItems="center" sx={{ mt: 4, mb: 1.25, px: 0.5, ...enter(7) }}>
         <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 15 }}>Recent</Typography>
-        <ButtonBase component={RouterLink} to="/dashboard/notes" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
+        <ButtonBase component={RouterLink}
+ viewTransition to="/dashboard/notes" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
           See all
         </ButtonBase>
       </Stack>
@@ -284,6 +286,7 @@ export default function HomePage() {
           <ButtonBase
             key={m.to}
             component={RouterLink}
+ viewTransition
             to={m.to}
             sx={{ px: 2, py: 1.5, gap: 1.5, justifyContent: "flex-start", borderTop: i ? 1 : 0, borderColor: "divider", "&:hover": { bgcolor: "surface.high" } }}
           >

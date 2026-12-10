@@ -1,8 +1,8 @@
 // apps/web/src/App.tsx
-import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import { Suspense, type ReactNode } from "react";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import { useAuthState } from "react-firebase-hooks/auth";
 import { getAuth } from "firebase/auth";
-import { Suspense } from "react";
 
 // pages
 import Login from "./features/auth/Login";
@@ -18,54 +18,59 @@ import AiAssistantPage from "./features/ai/pages/AiAssistantPage";
 import ProfilePage from "./features/profile/ProfilePage";
 import ChatPage from "./features/chat/pages/ChatPage";
 import HomePage from "./features/home/HomePage";
+import SplashScreen from "./components/SplashScreen";
 
+/** "/" and unknown paths → Home if logged in, else Login */
+function RootRedirect() {
+  const [user] = useAuthState(getAuth());
+  return <Navigate to={user ? "/dashboard" : "/login"} replace />;
+}
+
+/** Login / Sign up — already logged in? go straight to Home */
+function PublicOnly({ children }: { children: ReactNode }) {
+  const [user] = useAuthState(getAuth());
+  return user ? <Navigate to="/dashboard" replace /> : <>{children}</>;
+}
+
+/**
+ * A "data router" (created ONCE). It unlocks smooth View Transitions:
+ * navigate(to, { viewTransition: true }) → the old page fades out while the new one fades in.
+ */
+const router = createBrowserRouter([
+  { path: "/", element: <RootRedirect /> },
+  { path: "/login", element: <PublicOnly><Login /></PublicOnly> },
+  { path: "/signup", element: <PublicOnly><Signup /></PublicOnly> },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        element: <DashboardLayout />,
+        children: [
+          { path: "/dashboard", element: <HomePage /> },
+          { path: "/dashboard/tasks", element: <TasksPage /> },
+          { path: "/dashboard/notes", element: <NotesPage /> },
+          { path: "/dashboard/notes/:id", element: <NoteEditorPage /> },
+          { path: "/dashboard/meetings", element: <MeetingsPage /> },
+          { path: "/dashboard/expenses", element: <ExpensesPage /> },
+          { path: "/dashboard/chat", element: <ChatPage /> },
+          { path: "/dashboard/ai", element: <AiAssistantPage /> },
+          { path: "/dashboard/profile", element: <ProfilePage /> },
+        ],
+      },
+    ],
+  },
+  { path: "*", element: <RootRedirect /> },
+]);
 
 export default function App() {
-  const auth = getAuth();
-  const [user, loading] = useAuthState(auth);
+  const [, loading] = useAuthState(getAuth());
+
+  // still checking the login → a calm splash, NOT the login page for a split second (the old "flicker")
+  if (loading) return <SplashScreen />;
 
   return (
-    <Router>
-      <Suspense fallback={<div style={{ padding: 24 }}>Loading…</div>}>
-        <Routes>
-          {/* Root: always redirect based on auth */}
-          <Route
-            path="/"
-            element={<Navigate to={user ? "/dashboard" : "/login"} replace />}
-          />
-
-          {/* Public routes (auto-bounce if already logged in) */}
-          <Route
-            path="/login"
-            element={user ? <Navigate to="/dashboard" replace /> : <Login />}
-          />
-          <Route
-            path="/signup"
-            element={user ? <Navigate to="/dashboard" replace /> : <Signup />}
-          />
-
-          {/* Protected area */}
-          <Route element={<ProtectedRoute />}>
-            <Route element={<DashboardLayout />}>
-              <Route path="/dashboard" element={<HomePage />} />
-              <Route path="/dashboard/tasks" element={<TasksPage />} />
-              <Route path="/dashboard/notes" element={<NotesPage />} />
-              <Route path="/dashboard/notes/:id" element={<NoteEditorPage />} />
-              <Route path="/dashboard/meetings" element={<MeetingsPage />} />
-              <Route path="/dashboard/expenses" element={<ExpensesPage />} />
-              <Route path="/dashboard/chat" element={<ChatPage />} />
-              <Route path="/dashboard/ai" element={<AiAssistantPage />} />
-              <Route path="/dashboard/profile" element={<ProfilePage />} />
-            </Route>
-          </Route>
-
-          {/* Fallback */}
-          <Route
-            path="*"
-            element={<Navigate to={user ? "/dashboard" : "/login"} replace />}
-          />
-        </Routes>
-      </Suspense>
-    </Router>
+    <Suspense fallback={<SplashScreen />}>
+      <RouterProvider router={router} />
+    </Suspense>
   );
 }

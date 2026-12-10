@@ -18,7 +18,21 @@ import { ConversationsService } from './conversations.service';
 import { SendMessageDto } from './dto/send-message.dto';
 
 /** AuthMiddleware puts the verified Firebase user on the request. */
-type AuthedRequest = Request & { user: { uid: string } };
+type AuthedRequest = Request & {
+  user: { uid: string; name?: string; email?: string };
+};
+
+/** Google login → its name · email login → "abhi.varma@…" → "Abhi" (same rule as the web app) */
+function nameFor(user: AuthedRequest['user']): string | undefined {
+  if (user.name?.trim()) return user.name;
+  const first = (user.email ?? '')
+    .split('@')[0]
+    .split(/[._\-+\d]+/)
+    .find(Boolean);
+  return first
+    ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase()
+    : undefined;
+}
 
 @ApiTags('conversations')
 @ApiBearerAuth('firebase')
@@ -108,6 +122,7 @@ export class ConversationsController {
         userId,
         conversation,
         sources,
+        nameFor(req.user),
       )) {
         if (clientGone) break; // user tapped Stop → generator's `finally` saves the partial reply
         send('chunk', { text: piece });

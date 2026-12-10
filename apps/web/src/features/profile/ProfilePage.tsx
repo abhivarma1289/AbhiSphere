@@ -5,6 +5,7 @@ import {
   Button,
   ButtonBase,
   Dialog,
+  IconButton,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -12,17 +13,22 @@ import {
   Paper,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import LogoutIcon from "@mui/icons-material/Logout";
-import { getAuth, signOut } from "firebase/auth";
+import { getAuth, signOut, updateProfile } from "firebase/auth";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { useAppTheme } from "../../theme/ThemeProvider";
 import type { ThemePreference } from "../../theme/ThemeProvider";
 import { ACCENTS, type Accent } from "../../theme/themes";
 import { SPEECH_LANGS, useSpeechLang } from "../voice/speech-langs";
 import { APP_NAME } from "../../config/brand";
 import VoiceSettings from "../voice/VoiceSettings";
+import { phoneReducesMotion, useMotionPref, type MotionPref } from "../../lib/motion";
+import { displayNameOf } from "../../lib/userName";
 
 /** Light / Dark / Auto, each shown as a tiny preview of the app. */
 const THEMES: { pref: ThemePreference; label: string; bg: string; card: string; split?: boolean }[] = [
@@ -48,10 +54,31 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function ProfilePage() {
   const user = getAuth().currentUser;
   const { preference, setPreference, accent, setAccent } = useAppTheme();
+  const [motion, setMotion] = useMotionPref();
   const [speechLang, setSpeechLang] = useSpeechLang();
   const [confirmLogout, setConfirmLogout] = useState(false);
 
-  const name = user?.displayName || user?.email?.split("@")[0] || "You";
+  // ✏️ your name — shown in greetings, and the AI uses it ("Hey Abhi")
+  // Google → Google name · email login → from the email · ✏️ to change it
+  const [displayName, setDisplayName] = useState(displayNameOf(user));
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(displayNameOf(user));
+  const [savingName, setSavingName] = useState(false);
+  async function saveName() {
+    const clean = nameDraft.replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!user || !clean) return;
+    setSavingName(true);
+    try {
+      await updateProfile(user, { displayName: clean });
+      await user.getIdToken(true); // fresh token → the API (and the AI) sees the new name right away
+      setDisplayName(clean);
+      setEditingName(false);
+    } finally {
+      setSavingName(false);
+    }
+  }
+
+  const name = displayName || "You";
   const letter = name.charAt(0).toUpperCase();
   const signInMethod = user?.providerData[0]?.providerId === "google.com" ? "Google" : "Email & password";
 
@@ -65,9 +92,35 @@ export default function ProfilePage() {
         >
           {letter}
         </Avatar>
-        <Typography variant="h6" fontWeight={700} sx={{ wordBreak: "break-word", textAlign: "center" }}>
-          {name}
-        </Typography>
+        {editingName ? (
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ width: "100%", maxWidth: 360 }}>
+            <TextField
+              fullWidth
+              size="small"
+              label="Your name"
+              placeholder="e.g. Abhi"
+              value={nameDraft}
+              autoFocus
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={() => !savingName && setEditingName(false)}
+              onKeyDown={(e) => e.key === "Enter" && void saveName()}
+              helperText="Used in greetings — the AI will call you by this name"
+              slotProps={{ htmlInput: { maxLength: 60 } }}
+            />
+            <Button variant="contained" onClick={() => void saveName()} disabled={!nameDraft.trim() || savingName} sx={{ alignSelf: "flex-start", mt: 0.25 }}>
+              {savingName ? "…" : "Save"}
+            </Button>
+          </Stack>
+        ) : (
+          <Stack direction="row" alignItems="center" spacing={0.5}>
+            <Typography variant="h6" fontWeight={700} sx={{ wordBreak: "break-word", textAlign: "center" }}>
+              {name}
+            </Typography>
+            <IconButton size="small" aria-label="edit name" onClick={() => setEditingName(true)}>
+              <EditOutlinedIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+        )}
         <Typography variant="body2" color="text.secondary" sx={{ wordBreak: "break-all", textAlign: "center" }}>
           {user?.email}
         </Typography>
@@ -126,6 +179,27 @@ export default function ProfilePage() {
         </Box>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
           Auto follows your phone's dark mode.
+        </Typography>
+      </Section>
+
+      {/* animations — one switch for every transition in the app */}
+      <Section title="Animations">
+        <ToggleButtonGroup
+          exclusive
+          fullWidth
+          size="small"
+          value={motion}
+          onChange={(_, v: MotionPref | null) => v && setMotion(v)}
+          sx={{ gap: 1, "& .MuiToggleButton-root": { textTransform: "none", py: 0.9 }, "& .MuiToggleButtonGroup-grouped": { border: 1, borderColor: "divider", borderRadius: "999px !important" } }}
+        >
+          <ToggleButton value="full">Full</ToggleButton>
+          <ToggleButton value="system">Follow phone</ToggleButton>
+          <ToggleButton value="off">Off</ToggleButton>
+        </ToggleButtonGroup>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
+          {motion === "system" && phoneReducesMotion()
+            ? "⚠️ Your phone's “Remove animations” setting is ON, so the app won't animate. Choose Full to see the transitions."
+            : "Page transitions, sliding screens and the little entrance effects."}
         </Typography>
       </Section>
 
