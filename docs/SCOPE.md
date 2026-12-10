@@ -5,6 +5,70 @@
 
 ---
 
+## 0. Status & plan — updated 2026-12-10
+
+> One page to answer: **what's built, what's pending, what's new, and in what order we go.**
+> Priority: **P1** = must (next) · **P2** = should · **P3** = nice / later.
+
+### 0.1 ✅ Built so far
+
+| Area | What works today |
+|---|---|
+| **Platform** | pnpm monorepo · NestJS API · React + MUI web · MongoDB Atlas Local (Docker) · Firebase login (email/password + Google) · every query filtered by the logged-in user · global validation (mass-assignment fix) |
+| **AI core** | Provider-agnostic chat + embeddings (Gemini free tier) · AI Tools page (summarize, translate, tone… with streaming + Stop) · auto-retry when the AI is busy (429) |
+| **AI Chat** | Conversations saved per user (list / open / delete) · memory = last 20 messages · **"Use my notes" (RAG)** with [n] citations that open the note · centred layout, sliding history, composer |
+| **Search** | Search by meaning while you type · **hybrid search** (meaning + exact words, merged with RRF) |
+| **Notes** | Create / edit / pin / delete · tags + tag filter chips · card grid · each note opens as its own screen |
+| **Documents** | Upload PDF, DOCX, TXT, MD, photos · **OCR** for scans/photos · split into chunks + indexed · original file kept · in-app viewer (zoom) + download · retry indexing |
+| **Voice** | Dictation with live waves everywhere · **voice notes** (record → AI transcript + title, Hindi/Telugu/Tamil in native script) · 🔊 read aloud (device voice) · **full-screen voice conversation** with the AI |
+| **Tasks** | Basic: title, description, priority, due date, delete |
+| **Design** | Mobile-first · bottom tabs on phones, collapsible sidebar on desktop · Home with greeting, Ask bar, quick actions, recent notes · Profile page · **Light / Dark / Auto × 6 colour themes** · ambient glow that pulses while the AI answers · phone Back gesture closes screens · `pnpm dev:phone` for real-phone testing |
+| **Placeholders** | Meetings, Expenses (pages exist, no features yet) |
+
+### 0.2 ⏳ Pending (from the earlier plan)
+
+| Area | Pending items |
+|---|---|
+| AI track | Structured-output endpoint (L1) · token/cost logging + per-user AI rate limit (L1) · AI chat titles + summarizing old messages (L1.5) · RAG eval set (L3) · STT/TTS provider interfaces + server AI voice (V1/V2 — AI voice needs billing) · **tool calling (L4)** · agents (L5) · realtime voice agent (V3) · MCP server (L6) · production AI: injection defenses, monitoring, cost dashboards (L7) |
+| Foundations | Auth guard + env validation + Helmet + rate limiting (0.2) · user profile on the server: timezone, currency (0.3) · frontend auth cleanup — **remove the `window.getToken` debug helper** (0.4) · password reset, email verification, Microsoft login, login screen polish (0.5) · shared types, soft delete + Trash, tags module (0.6) · App Lock PIN (0.8) · **first deploy + CI** (0.9) |
+| Modules | Tasks: categories, archive, Today/Week/Overdue filters · **Expenses** (CRUD, monthly totals, CSV) · **Meetings** (CRUD, AI summary, action item → task) · **Vault** (encrypted credentials + documents) · **Reminders & alarms** · Notes: markdown preview, templates, export · global search ⌘K, Trash, backup export/import, accessibility, tests + Sentry |
+| Design polish | Tasks, AI Tools and Login screens still use the older look |
+
+### 0.3 🌱 New scope (shared 2026-12-10)
+
+| # | Feature | Notes |
+|---|---|---|
+| N1 | **Rename + new icon** | AbhiSphere → *LifeVault / lifevault.ai* (name TBD) · letter mark **L or A** (TBD) on the monochrome sphere |
+| N2 | **Installable app (PWA)** | Home-screen icon, full-screen, required for push notifications |
+| N3 | **Home landing animation** | Greeting → Ask bar → cards, staggered, < 1s, first load only |
+| N4 | **Merge Tasks into Notes ("Vault")** | One list with filters (Notes · Tasks · Voice · Documents) · any note can get a due time ⏰ + ✓ · "Today" view on Home |
+| N5 | **App-wide AI context** | One index for notes, documents, tasks/reminders, chats (later expenses, meetings) → "what's pending this week?" |
+| N6 | **Reminders that reach you** | A: push notifications (free) → B: WhatsApp/SMS (small cost) → C: **AI phone call** to your verified number (paid per minute; consent + Indian telecom rules) |
+| N7 | **Voice sound effects** | Soft generated chimes for listening / thinking, on/off in Profile |
+
+### 0.4 🧭 Order we'll go (waves)
+
+Each wave ends with something you can **use on your phone**. AI parts stay in learning mode (you write the core); plumbing and UI I build.
+
+| Wave | Goal | What's in it | Priority |
+|---|---|---|---|
+| **0. Quick safety** | Close a risk | Remove `window.getToken` debug helper | **P1** |
+| **1. Identity & feel** | Looks and feels like a real app | N1 rename + icon · N2 PWA · N3 Home animation · polish Tasks / AI Tools / Login · N7 sound effects | **P1** |
+| **2. One Vault** | Notes and tasks in one place | N4 merge (due time + ✓ on any note) · Today view · task filters (Today / Week / Overdue) | **P1** |
+| **3. AI knows & acts** *(L4)* | Ask and act across the whole app | N5 app-wide index · **tool calling**: "remind me to pay rent on Friday" creates it, with confirm · Expenses CRUD (so the AI can track spending) · structured output · AI chat titles | **P1** |
+| **4. Go live** | Works outside home Wi-Fi | Auth guard, env validation, Helmet + rate limits, AI cost logging · CI · **deploy** (Atlas + Render + Vercel) · real domain | **P1** |
+| **5. Reminders that reach you** | Never miss a reminder | Server scheduler · N6-A push notifications · repeat rules · snooze · then N6-B WhatsApp/SMS | **P2** |
+| **6. Agents & live voice** *(L5, V3)* | The AI plans and talks naturally | Agent loop ("plan my week") · realtime voice with interruption · **N6-C AI phone calls** · server AI voice (when billing is on) | **P2** |
+| **7. More modules** | Complete life admin | Meetings (+ AI summary → tasks) · Vault (encrypted) + App Lock · Trash + export/import · Microsoft login, password reset | **P2** |
+| **8. Production & extras** *(L6, L7)* | Robust and connected | MCP server (use LifeVault from Claude) · injection defenses, evals, monitoring · Phase 2 list (§6) | **P3** |
+
+**Why this order:**
+- Wave 2 comes before Wave 3 because the AI is simpler when tasks and notes are one kind of item.
+- Wave 4 (deploy) comes before Wave 5 because reminders need a server that's **always on**, not your laptop.
+- Phone calls come last because they cost money and need an always-on server plus consent rules.
+
+---
+
 ## 1. What it is
 
 A **personal productivity & life-management web app** — one place for your personal life admin:
@@ -18,7 +82,7 @@ tasks, meetings, expenses, notes, AI writing help, a secure vault, reminders, an
 2. **User-owned data** — *every user can only access their own data.* (The #1 technical rule.)
 3. **Security-conscious** — vault data encrypted, app lock, no secrets sent to AI.
 4. **Simple but powerful** — easy at first glance, depth later.
-5. **AI as assistant** — a text enhancer, not an autonomous agent.
+5. **AI as assistant** — started as a text enhancer; from L4 it can **act** (create tasks/reminders) but always **asks before writing** (human-in-the-loop).
 6. **Modular** — each module is independent (own API module, own frontend feature folder).
 7. **Free to run** — the whole MVP must deploy on free tiers (see DEPLOYMENT.md).
 
@@ -28,9 +92,9 @@ tasks, meetings, expenses, notes, AI writing help, a secure vault, reminders, an
 
 | # | Topic | Decision |
 |---|---|---|
-| D1 | Name | **AbhiSphere** (matches repo). Display name lives in one constant, easy to rename. |
+| D1 | Name | **AbhiSphere** for now → rename to **LifeVault / lifevault.ai** planned (N1, name TBD). Display name lives in one constant, easy to rename. |
 | D2 | Login methods | **Email/password + Google + Microsoft** SSO (Firebase). |
-| D3 | Reminders in MVP | **In-app** reminders + browser notifications + daily alarm. **Email = Phase 2.** |
+| D3 | Reminders in MVP | **In-app** reminders + push notifications + daily alarm. **WhatsApp/SMS, AI phone calls, email = later** (N6, waves 5–6). |
 | D4 | Dashboard journal widget | **Removed from MVP** (Journal is Phase 2). |
 | D5 | Vault links | MVP = **link groups** (folders). "Routines" = Phase 2. |
 | D6 | Collaboration | **Dropped** — conflicts with personal-first. |
@@ -150,7 +214,7 @@ Not in the original drafts, but needed for a real, deployable app:
 - Habits tracker
 - Budgets & recurring expenses, charts
 - Advanced reminders: email (Resend), push, digest, custom tones, DND
-- Advanced AI: voice input, TTS, OCR for documents, more tones
+- Advanced AI: ~~voice input, TTS, OCR for documents~~ (done) · more tones
 - Multi-currency conversion & localization (i18n)
 - Offline PWA + sync
 - Optional zero-knowledge vault (master password, client-side encryption)
