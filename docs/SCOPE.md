@@ -39,8 +39,8 @@
 | # | Feature | Notes |
 |---|---|---|
 | N1 | **Rename + new icon** ✅ | → **AuraOrbit**, planet logo with an open “A” (2026-12-10) |
-| N2 | **Installable app (PWA)** | Home-screen icon, full-screen, required for push notifications |
-| N3 | **Home landing animation** | Greeting → Ask bar → cards, staggered, < 1s, first load only |
+| N2 | **Installable app (PWA)** ✅ manifest + icons (full install after deploy; service worker in Wave 5) | Home-screen icon, full-screen, required for push notifications |
+| N3 | **Home landing animation** ✅ | Greeting → Ask bar → cards, staggered, < 1s, first load only |
 | N4 | **Merge Tasks into Notes ("Vault")** | One list with filters (Notes · Tasks · Voice · Documents) · any note can get a due time ⏰ + ✓ · "Today" view on Home |
 | N5 | **App-wide AI context** | One index for notes, documents, tasks/reminders, chats (later expenses, meetings) → "what's pending this week?" |
 | N6 | **Reminders that reach you** | A: push notifications (free) → B: WhatsApp/SMS (small cost) → C: **AI phone call** to your verified number (paid per minute; consent + Indian telecom rules) |
@@ -56,7 +56,7 @@ Each wave ends with something you can **use on your phone**. AI parts stay in le
 | Wave | Goal | What's in it | Priority |
 |---|---|---|---|
 | **0. Quick safety** ✅ | Close a risk | Remove `window.getToken` debug helper — **done 2026-12-10** | **P1** |
-| **1. Identity & feel** | Looks and feels like a real app | ~~N1 rename + icon~~ ✅ · N2 PWA · N3 Home animation · polish Tasks / AI Tools / Login · N7 sound effects · N10 voice picker (device voices) | **P1** |
+| **1. Identity & feel** | Looks and feels like a real app | ~~N1 rename + icon~~ ✅ · ~~N2 PWA~~ ✅ · ~~N3 Home animation~~ ✅ · polish Tasks / AI Tools / Login · N7 sound effects · N10 voice picker (device voices) | **P1** |
 | **2. One Vault** | Notes and tasks in one place | N4 merge (due time + ✓ on any note) · Today view · task filters (Today / Week / Overdue) | **P1** |
 | **3. AI knows & acts** *(L4)* | Ask and act across the whole app | N5 app-wide index · **tool calling**: "remind me to pay rent on Friday" creates it, with confirm · Expenses CRUD (so the AI can track spending) · structured output · AI chat titles | **P1** |
 | **4. Go live** | Works outside home Wi-Fi | Auth guard, env validation, Helmet + rate limits, AI cost logging · CI · **deploy** (Atlas + Render + Vercel) · real domain | **P1** |

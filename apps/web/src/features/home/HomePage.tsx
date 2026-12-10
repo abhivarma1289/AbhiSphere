@@ -98,19 +98,60 @@ export default function HomePage() {
     else navigate("/dashboard/tasks?new=1");
   }
 
+  // ✨ landing animation — once per visit (not every time you come back to Home)
+  const [intro] = useState(() => {
+    try {
+      return !sessionStorage.getItem("aura.homeIntro");
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("aura.homeIntro", "1");
+    } catch {
+      /* fine */
+    }
+  }, []);
+  /** step 0, 1, 2… → each part rises in a little after the previous one (a "stagger") */
+  const enter = (step: number) =>
+    intro
+      ? {
+          // "backwards" = hidden while waiting, then normal styles (so :active/:hover still work)
+          animation: `homeIn .7s cubic-bezier(.2,.8,.2,1) ${step * 70}ms backwards`,
+          "@keyframes homeIn": {
+            from: { opacity: 0, transform: "translateY(16px)", filter: "blur(6px)" },
+            to: { opacity: 1, transform: "none", filter: "none" },
+          },
+          "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+        }
+      : {};
+
   return (
     <Box sx={{ maxWidth: 760, mx: "auto", pt: { xs: 1, md: 3 } }}>
       {/* greeting */}
       <Typography
         component="h1"
-        sx={{ fontSize: { xs: 34, md: 44 }, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.15 }}
+        sx={{ fontSize: { xs: 34, md: 44 }, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.15, ...enter(0) }}
       >
-        <Box component="span" sx={{ background: (t) => t.palette.brand.gradient, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>
+        <Box
+          component="span"
+          sx={{
+            background: (t) => t.palette.brand.gradient,
+            backgroundSize: "200% 100%",
+            WebkitBackgroundClip: "text",
+            backgroundClip: "text",
+            color: "transparent",
+            // the gradient sweeps across the greeting once
+            animation: intro ? "greetSweep 1.8s cubic-bezier(.2,.8,.2,1) both" : "none",
+            "@keyframes greetSweep": { from: { backgroundPosition: "100% 0" }, to: { backgroundPosition: "0% 0" } },
+          }}
+        >
           {first ? `Hello, ${first}` : "Hello"}
         </Box>
       </Typography>
       <Typography
-        sx={{ fontSize: { xs: 34, md: 44 }, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.15, color: "text.disabled" }}
+        sx={{ fontSize: { xs: 34, md: 44 }, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.15, color: "text.disabled", ...enter(1) }}
       >
         What's on your mind?
       </Typography>
@@ -119,7 +160,7 @@ export default function HomePage() {
       <Stack
         direction="row"
         alignItems="center"
-        sx={{ mt: 3, bgcolor: "surface.main", borderRadius: 999, pl: 2.5, pr: 0.75, py: 0.75, gap: 0.5 }}
+        sx={{ mt: 3, bgcolor: "surface.main", borderRadius: 999, pl: 2.5, pr: 0.75, py: 0.75, gap: 0.5, ...enter(2) }}
       >
         <ButtonBase
           onClick={() => navigate("/dashboard/chat")}
@@ -156,7 +197,7 @@ export default function HomePage() {
           "&::-webkit-scrollbar": { display: "none" },
         }}
       >
-        {QUICK.map((q) => (
+        {QUICK.map((q, qi) => (
           <ButtonBase
             key={q.key}
             onClick={() => quick(q.key)}
@@ -174,6 +215,7 @@ export default function HomePage() {
               transition: "transform .15s, background-color .2s",
               "&:active": { transform: "scale(.97)" },
               "&:hover": { bgcolor: "surface.high" },
+              ...enter(3 + qi),
             }}
           >
             <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: 1.3 }}>{q.label}</Typography>
@@ -197,7 +239,7 @@ export default function HomePage() {
       {uploading && <LinearProgress sx={{ mt: 1.5 }} />}
 
       {/* recent notes */}
-      <Stack direction="row" alignItems="center" sx={{ mt: 4, mb: 1.25, px: 0.5 }}>
+      <Stack direction="row" alignItems="center" sx={{ mt: 4, mb: 1.25, px: 0.5, ...enter(7) }}>
         <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 15 }}>Recent</Typography>
         <ButtonBase component={RouterLink} to="/dashboard/notes" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
           See all
@@ -211,13 +253,13 @@ export default function HomePage() {
             Nothing yet — record a voice note or scan a bill to get started.
           </Typography>
         )}
-        {recent?.map((n) => {
+        {recent?.map((n, ri) => {
           const Icon = n.source?.kind === "voice" ? KeyboardVoiceOutlinedIcon : n.source ? DescriptionOutlinedIcon : StickyNote2OutlinedIcon;
           return (
             <ButtonBase
               key={n._id}
               onClick={() => navigate(`/dashboard/notes/${n._id}`)}
-              sx={{ borderRadius: 4, bgcolor: "surface.main", px: 1.75, py: 1.5, gap: 1.5, justifyContent: "flex-start", textAlign: "left", "&:hover": { bgcolor: "surface.high" } }}
+              sx={{ borderRadius: 4, bgcolor: "surface.main", px: 1.75, py: 1.5, gap: 1.5, justifyContent: "flex-start", textAlign: "left", "&:hover": { bgcolor: "surface.high" }, ...enter(8 + ri) }}
             >
               <Box sx={{ width: 38, height: 38, flexShrink: 0, borderRadius: 3, bgcolor: "surface.high", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <Icon sx={{ fontSize: 20, color: "text.secondary" }} />
@@ -236,8 +278,8 @@ export default function HomePage() {
       </Stack>
 
       {/* more */}
-      <Typography sx={{ mt: 4, mb: 1.25, px: 0.5, fontWeight: 600, fontSize: 15 }}>More</Typography>
-      <Stack sx={{ bgcolor: "surface.main", borderRadius: 5, overflow: "hidden", mb: 2 }}>
+      <Typography sx={{ mt: 4, mb: 1.25, px: 0.5, fontWeight: 600, fontSize: 15, ...enter(12) }}>More</Typography>
+      <Stack sx={{ bgcolor: "surface.main", borderRadius: 5, overflow: "hidden", mb: 2, ...enter(13) }}>
         {MORE.map((m, i) => (
           <ButtonBase
             key={m.to}
