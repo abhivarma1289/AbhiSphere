@@ -13,3 +13,6 @@ dist
 
 # Playground test files (scans/photos may be personal)
 apps/api/playground/samples/
+
+# macOS
+.DS_Store

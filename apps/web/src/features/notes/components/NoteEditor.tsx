@@ -13,6 +13,8 @@ import {
 } from "@mui/material";
 import type { Note, NoteInput } from "../types";
 import OriginalFile from "./OriginalFile";
+import SheetTopBar from "../../../components/SheetTopBar";
+import { useBackButton } from "../../../lib/useBackButton";
 
 type Props = {
   open: boolean;
@@ -60,10 +62,27 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
     }
   }
 
+  useBackButton(open, onClose); // 📱 phone Back closes the editor, not the page
+  const heading = note ? "Edit note" : "New note";
+  const canSave = !!title.trim() && !saving;
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" fullScreen={fullScreen}>
-      <DialogTitle>{note ? "Edit note" : "New note"}</DialogTitle>
-      <DialogContent>
+      {fullScreen ? (
+        // 📱 phones: ← back top-left, Save top-right (app style)
+        <SheetTopBar
+          title={heading}
+          onBack={onClose}
+          action={
+            <Button variant="contained" onClick={handleSave} disabled={!canSave}>
+              {saving ? "Saving…" : "Save"}
+            </Button>
+          }
+        />
+      ) : (
+        <DialogTitle>{heading}</DialogTitle>
+      )}
+      <DialogContent sx={{ px: { xs: 2, sm: 3 } }}>
         <Stack spacing={2} sx={{ mt: 1 }}>
           {note?.source && <OriginalFile note={note} />}
           <TextField
@@ -71,7 +90,7 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            autoFocus
+            autoFocus={!note && !fullScreen} // don't pop the phone keyboard over a note you opened to read
             slotProps={{ htmlInput: { maxLength: 160 } }}
           />
           <TextField
@@ -92,12 +111,14 @@ export default function NoteEditor({ open, note, onClose, onSave }: Props) {
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={handleSave} disabled={!title.trim() || saving}>
-          {saving ? "Saving…" : "Save"}
-        </Button>
-      </DialogActions>
+      {!fullScreen && (
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="contained" onClick={handleSave} disabled={!canSave}>
+            {saving ? "Saving…" : "Save"}
+          </Button>
+        </DialogActions>
+      )}
     </Dialog>
   );
 }

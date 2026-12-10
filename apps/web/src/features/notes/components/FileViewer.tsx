@@ -10,6 +10,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloseIcon from "@mui/icons-material/Close";
 import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
 import ZoomInIcon from "@mui/icons-material/ZoomIn";
@@ -17,6 +18,7 @@ import ZoomOutIcon from "@mui/icons-material/ZoomOut";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { fetchOriginalFile } from "../api";
 import { kindOf, saveBlob } from "../fileUtils";
+import { useBackButton } from "../../../lib/useBackButton";
 
 /** Zoom steps (1 = fit the screen width). */
 const ZOOMS = [1, 1.5, 2, 3];
@@ -170,6 +172,7 @@ export default function FileViewer({ open, noteId, fileName, onClose }: Props) {
   }
 
   const download = () => blob && saveBlob(blob, fileName);
+  useBackButton(open, onClose); // 📱 phone Back → back to the note
 
   return (
     <Dialog
@@ -197,8 +200,8 @@ export default function FileViewer({ open, noteId, fileName, onClose }: Props) {
         disableGutters
         sx={{ px: 0.5, gap: 0.5, bgcolor: "rgba(0,0,0,.6)", borderBottom: "1px solid rgba(255,255,255,.12)" }}
       >
-        <IconButton aria-label="close" onClick={onClose} sx={{ color: "inherit" }}>
-          <CloseIcon />
+        <IconButton aria-label={fullScreen ? "back" : "close"} onClick={onClose} sx={{ color: "inherit" }}>
+          {fullScreen ? <ArrowBackIcon /> : <CloseIcon />}
         </IconButton>
         <Typography variant="subtitle2" noWrap sx={{ flex: 1, minWidth: 0 }}>
           {fileName}

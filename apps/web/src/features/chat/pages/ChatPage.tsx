@@ -8,7 +8,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Drawer,
+  SwipeableDrawer,
   IconButton,
   InputAdornment,
   Paper,
@@ -40,6 +40,8 @@ import {
 import ConversationList from "../components/ConversationList";
 import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
 import { useSpeechLang } from "../../voice/speech-langs";
+import { usePageHeader } from "../../../layouts/header";
+import { useBackButton } from "../../../lib/useBackButton";
 
 const SUGGESTIONS = [
   "Plan my day in 5 bullet points",
@@ -63,6 +65,26 @@ export default function ChatPage() {
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState("");
   const [listOpen, setListOpen] = useState(false); // phone: chat list drawer
+  useBackButton(listOpen, () => setListOpen(false)); // 📱 phone Back closes the list
+
+  // 👉 swipe RIGHT anywhere on the chat → open your chats (like the ChatGPT/Gemini apps)
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const swipeHandlers = {
+    onTouchStart: (e: React.TouchEvent) => {
+      const t = e.touches[0];
+      touchStart.current = { x: t.clientX, y: t.clientY };
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const start = touchStart.current;
+      touchStart.current = null;
+      if (!start || isDesktop) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      // clearly sideways (not a scroll) and far enough
+      if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 2) setListOpen(true);
+    },
+  };
   const [toDelete, setToDelete] = useState<ConversationSummary | "all" | null>(null);
   const navigate = useNavigate();
 
@@ -227,11 +249,35 @@ export default function ChatPage() {
 
   const activeTitle = conversations.find((c) => c._id === activeId)?.title ?? "New chat";
 
+  // 📱 phones: chat title + "your chats" + "new chat" live in the app's top bar
+  usePageHeader(
+    isDesktop
+      ? {}
+      : {
+          title: activeTitle,
+          actions: (
+            <>
+              <IconButton onClick={() => setListOpen(true)} aria-label="open chat list">
+                <ForumOutlinedIcon />
+              </IconButton>
+              <IconButton edge="end" onClick={newChat} aria-label="new chat">
+                <AddCommentOutlinedIcon />
+              </IconButton>
+            </>
+          ),
+        },
+    [isDesktop, activeTitle, activeId],
+  );
+
   return (
     <Box
       sx={{
         // fill the screen under the app bar; the message list scrolls, the input stays at the bottom
-        height: { xs: "calc(100dvh - 56px - 24px)", sm: "calc(100dvh - 64px - 48px)" },
+        // phones: minus the top bar, the tab bar and the page padding
+        height: {
+          xs: "calc(100dvh - 56px - 24px - var(--bottom-nav, 0px) - env(safe-area-inset-top))",
+          md: "calc(100dvh - 64px - 48px)",
+        },
         display: "flex",
         gap: 2,
         minHeight: 0,
@@ -246,18 +292,26 @@ export default function ChatPage() {
 
       {/* Phone: chat list slides in */}
       {!isDesktop && (
-        <Drawer
+        // drag it LEFT to close (built in); opening = swipe RIGHT on the chat (see onTouchEnd below).
+        // Edge-swipe-to-open is off: on Android the screen edge is the system Back gesture.
+        <SwipeableDrawer
           anchor="left"
           open={listOpen}
+          onOpen={() => setListOpen(true)}
           onClose={() => setListOpen(false)}
+          disableSwipeToOpen
           slotProps={{ paper: { sx: { width: "85vw", maxWidth: 320 } } }}
         >
           {list}
-        </Drawer>
+        </SwipeableDrawer>
       )}
 
-      <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        {/* Header: chats button (phone) · title · new chat */}
+      <Box
+        {...swipeHandlers}
+        sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", minHeight: 0 }}
+      >
+        {/* Desktop header: title · new chat (phones: these are in the app's top bar) */}
+        {isDesktop && (
         <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
           {!isDesktop && (
             <Tooltip title="Your chats">
@@ -275,6 +329,7 @@ export default function ChatPage() {
             </IconButton>
           </Tooltip>
         </Stack>
+        )}
 
         {/* Messages */}
         <Box sx={{ flex: 1, overflowY: "auto", minHeight: 0, px: { xs: 0.5, sm: 1 } }}>

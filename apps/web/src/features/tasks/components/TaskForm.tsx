@@ -3,9 +3,12 @@ import { Stack, TextField, Button, MenuItem } from "@mui/material";
 
 type Props = {
   onCreate: (input: { title: string; description?: string; dueDate?: string; priority?: string }) => Promise<void> | void;
+  /** 📱 full-screen sheet: the Add button lives in the top bar (`<Button form={formId}>`) */
+  formId?: string;
+  hideSubmit?: boolean;
 };
 
-export default function TaskForm({ onCreate }: Props) {
+export default function TaskForm({ onCreate, formId, hideSubmit }: Props) {
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState("medium");
   const [dueDate, setDueDate] = useState("");
@@ -16,6 +19,7 @@ export default function TaskForm({ onCreate }: Props) {
       direction={{ xs: "column", sm: "row" }}
       spacing={2}
       component="form"
+      id={formId}
       onSubmit={async (e) => {
         e.preventDefault();
         if (!title.trim()) return;
@@ -45,8 +49,15 @@ export default function TaskForm({ onCreate }: Props) {
         InputLabelProps={{ shrink: true }}
         sx={{ minWidth: { sm: 190 } }}
       />
-      <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} fullWidth />
-      <Button type="submit" variant="contained">Add</Button>
+      <TextField
+        label="Description"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        fullWidth
+        multiline={hideSubmit}
+        minRows={hideSubmit ? 3 : undefined}
+      />
+      {!hideSubmit && <Button type="submit" variant="contained">Add</Button>}
     </Stack>
   );
 }

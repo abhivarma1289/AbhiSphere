@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useTasks } from "../hooks";
 import TaskForm from "../components/TaskForm";
+import SheetTopBar from "../../../components/SheetTopBar";
+import { useBackButton } from "../../../lib/useBackButton";
 import type { Task } from "../types";
 import {
   Alert,
@@ -31,16 +33,18 @@ export default function TasksPage() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [formOpen, setFormOpen] = useState(false);
+  useBackButton(formOpen, () => setFormOpen(false)); // 📱 phone Back closes the form
   const [toDelete, setToDelete] = useState<Task | null>(null);
 
   return (
     // extra bottom space on phones so the floating + never hides the last task
-    <Box sx={{ maxWidth: 900, mx: "auto", pb: { xs: 10, sm: 0 } }}>
+    <Box sx={{ maxWidth: 900, mx: "auto", pb: { xs: 10, md: 0 } }}>
+      {/* 📱 phones: the title is in the top bar */}
       <Typography
         variant="h4"
         fontWeight={700}
         gutterBottom
-        sx={{ fontSize: { xs: "1.75rem", sm: "2.125rem" } }}
+        sx={{ display: { xs: "none", md: "block" } }}
       >
         Tasks
       </Typography>
@@ -111,16 +115,27 @@ export default function TasksPage() {
             sx={{
               position: "fixed",
               right: 16,
-              bottom: "calc(16px + env(safe-area-inset-bottom))",
+              bottom: "calc(16px + max(var(--bottom-nav, 0px), env(safe-area-inset-bottom)))",
             }}
           >
             <AddIcon />
           </Fab>
           <Dialog open={formOpen} onClose={() => setFormOpen(false)} fullScreen>
-            <DialogTitle>New task</DialogTitle>
+            {/* 📱 ← back top-left, Add top-right (submits the form below) */}
+            <SheetTopBar
+              title="New task"
+              onBack={() => setFormOpen(false)}
+              action={
+                <Button type="submit" form="new-task-form" variant="contained">
+                  Add
+                </Button>
+              }
+            />
             <DialogContent>
               <Box sx={{ mt: 1 }}>
                 <TaskForm
+                  formId="new-task-form"
+                  hideSubmit
                   onCreate={async (input) => {
                     await addTask(input);
                     setFormOpen(false);
@@ -128,9 +143,6 @@ export default function TasksPage() {
                 />
               </Box>
             </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setFormOpen(false)}>Cancel</Button>
-            </DialogActions>
           </Dialog>
         </>
       )}

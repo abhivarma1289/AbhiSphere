@@ -19,6 +19,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { createVoiceNote } from "../api";
 import type { Note } from "../types";
 import { SPEECH_LANGS, useSpeechLang } from "../../voice/speech-langs";
+import { useBackButton } from "../../../lib/useBackButton";
 
 /** Auto-stop so a forgotten recording can't grow forever (≈ 5 MB at phone quality). */
 const MAX_SECONDS = 10 * 60;
@@ -155,6 +156,8 @@ export default function VoiceRecorder({ open, onClose, onSaved }: Props) {
       setPhase("idle");
     }
   }
+
+  useBackButton(open, cancel); // 📱 phone Back = Cancel (throws the recording away)
 
   const recording = phase === "recording";
   const saving = phase === "saving";
