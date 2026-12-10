@@ -76,7 +76,9 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 ### V2 — Server-side voice (after L3)
 - [x] Record with `MediaRecorder` → upload → server STT via provider (Gemini audio understanding first)
 - [x] **Voice notes**: record (or upload an audio file) → transcribe → saved as a note → embedded like any other note *(requested 2026-11-19)*
+- [x] Read aloud (🔊) + full-screen voice conversation in AI Chat — device voice (free); Gemini TTS needs billing (0 free quota)
 - [ ] Server TTS provider (higher-quality voices), audio returned/streamed to the browser
+- [ ] Voice sound effects: soft generated chimes (start/stop listening, thinking), on/off in Profile *(requested 2026-12-10)*
 - [ ] Backend `SpeechToTextProvider` / `TextToSpeechProvider` interfaces (Gemini first; Whisper/ElevenLabs/local pluggable)
 - **Learn:** audio formats & encoding, file uploads, multimodal models, provider swapping for audio
 
@@ -103,6 +105,18 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 ### L7 — Production AI
 - [ ] Prompt-injection defenses (esp. RAG docs), output validation, caching, observability (Langfuse), cost dashboards
 - **Learn:** AI security, evals in CI, monitoring
+
+### 🌱 Product expansion — scope shared 2026-12-10 (not started; order is a suggestion)
+- [ ] **Rename + identity:** AbhiSphere → *LifeVault / lifevault.ai* (name TBD) · new app icon with a letter mark (L or A, TBD) in the monochrome sphere style
+- [ ] **Installable app (PWA):** manifest + icons, full-screen on the phone home screen; needed for push notifications
+- [ ] **Home landing animation:** greeting → Ask bar → cards, staggered fade/rise (< 1s, first load only)
+- [ ] **Merge Tasks into Notes ("Vault"):** one list with type filters (Notes · Tasks · Voice · Documents); any note can get a due time ⏰ + ✓; a "Today" view on Home
+- [ ] **App-wide AI context:** one search index for notes, documents, tasks/reminders, chats (later expenses, meetings) → "what's pending this week?" works across everything (pairs with L4)
+- [ ] **Reminders that reach you:**
+  - [ ] A. PWA push notifications at the due time (free) — needs a server scheduler
+  - [ ] B. WhatsApp / SMS reminder (small cost per message)
+  - [ ] C. **AI phone call** to the user's verified number: AI voice reads the reminder, "remind me in 10 min" (Twilio / Exotel / Plivo — paid per minute; consent + Indian telecom rules) → fits L5/L6
+- [ ] Voice sound effects (see V2)
 
 ### Plumbing needed along the way (built quickly)
 - Before L1: auth guard + `@CurrentUser` (from 0.2), Notes CRUD + page
