@@ -160,8 +160,11 @@ export default function DashboardLayout() {
         color="inherit"
         elevation={0}
         sx={{
-          zIndex: (t) => t.zIndex.drawer + 1,
-          bgcolor: (t) => alpha(t.palette.background.default, 0.72),
+          // 💻 the sidebar runs full height, the top bar sits only over the page (no seam)
+          left: isMobile ? 0 : sidebarWidth,
+          width: isMobile ? "100%" : `calc(100% - ${sidebarWidth}px)`,
+          transition: `left .28s ${EASE}, width .28s ${EASE}`,
+          bgcolor: (t) => alpha(t.palette.background.default, isMobile ? 0.72 : 0.6),
           backdropFilter: "blur(16px) saturate(1.4)",
           pt: "env(safe-area-inset-top)",
         }}
@@ -193,64 +196,7 @@ export default function DashboardLayout() {
             </>
           ) : (
             <>
-              {/* brand area is exactly as wide as the sidebar → the page title lines up with the page */}
-              <Box
-                sx={{
-                  width: sidebarWidth - 16,
-                  flexShrink: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1,
-                  overflow: "hidden",
-                  transition: `width .28s ${EASE}`,
-                }}
-              >
-                {/* the logo is the menu button: tap to collapse/expand (hover shows the sidebar icon) */}
-                <Tooltip title={collapsed ? "Expand menu" : "Collapse menu"}>
-                  <IconButton
-                    onClick={toggleSidebar}
-                    aria-label="toggle menu"
-                    sx={{
-                      // centred exactly above the sidebar icons (16px bar padding + 24 = 40 = rail centre)
-                      width: 48,
-                      height: 48,
-                      "& .logo, & .dock": { position: "absolute", transition: "opacity .15s, transform .2s" },
-                      "& .dock": { opacity: 0, transform: "scale(.8)" },
-                      "&:hover .logo": { opacity: 0, transform: "scale(.8)" },
-                      "&:hover .dock": { opacity: 1, transform: "scale(1)" },
-                    }}
-                  >
-                    <Box component="span" className="logo" sx={{ display: "flex" }}>
-                      <BrandLogo size={30} />
-                    </Box>
-                    <ViewSidebarOutlinedIcon
-                      className="dock"
-                      sx={{ transform: collapsed ? "scaleX(-1)" : "none" }}
-                    />
-                  </IconButton>
-                </Tooltip>
-                <Typography
-                  variant="h6"
-                  fontWeight={700}
-                  component={RouterLink}
-                  to="/dashboard"
-                  sx={{
-                    color: "text.primary",
-                    textDecoration: "none",
-                    letterSpacing: -0.3,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 1,
-                    whiteSpace: "nowrap",
-                    opacity: collapsed ? 0 : 1,
-                    transition: `opacity .2s ${EASE}`,
-                    pointerEvents: collapsed ? "none" : "auto",
-                  }}
-                >
-                  {APP_NAME}
-                </Typography>
-              </Box>
-              <Typography variant="subtitle1" fontWeight={600} color="text.secondary" noWrap sx={{ flex: 1 }}>
+              <Typography variant="subtitle1" fontWeight={600} color="text.secondary" noWrap sx={{ flex: 1, pl: 1 }}>
                 {titleFor(section)}
               </Typography>
               {header.actions}
@@ -282,8 +228,52 @@ export default function DashboardLayout() {
             },
           }}
         >
-          <Toolbar />
-          <List sx={{ px: 1.5, py: 2 }}>
+          {/* top of the sidebar — like ChatGPT */}
+          <Box sx={{ height: 64, display: "flex", alignItems: "center", px: 1.5, gap: 0.5, flexShrink: 0 }}>
+            {collapsed ? (
+              // collapsed: the logo; hover it → "expand" icon
+              <Tooltip title="Expand menu" placement="right">
+                <IconButton
+                  onClick={toggleSidebar}
+                  aria-label="expand menu"
+                  sx={{
+                    width: 56,
+                    height: 48,
+                    borderRadius: 999,
+                    "& .logo, & .dock": { position: "absolute", transition: "opacity .15s, transform .2s" },
+                    "& .dock": { opacity: 0, transform: "scale(.8)" },
+                    "&:hover .logo": { opacity: 0, transform: "scale(.8)" },
+                    "&:hover .dock": { opacity: 1, transform: "scale(1)" },
+                  }}
+                >
+                  <Box component="span" className="logo" sx={{ display: "flex" }}>
+                    <BrandLogo size={30} />
+                  </Box>
+                  <ViewSidebarOutlinedIcon className="dock" sx={{ transform: "scaleX(-1)" }} />
+                </IconButton>
+              </Tooltip>
+            ) : (
+              <>
+                <Box
+                  component={RouterLink}
+                  to="/dashboard"
+                  sx={{ display: "flex", alignItems: "center", gap: 1.25, flex: 1, minWidth: 0, pl: 1.25, textDecoration: "none", color: "text.primary" }}
+                >
+                  <BrandLogo size={30} />
+                  <Typography noWrap sx={{ fontWeight: 700, fontSize: 18, letterSpacing: -0.3 }}>
+                    {APP_NAME}
+                  </Typography>
+                </Box>
+                {/* collapse — on the RIGHT side of the sidebar */}
+                <Tooltip title="Collapse menu">
+                  <IconButton onClick={toggleSidebar} aria-label="collapse menu" sx={{ color: "text.secondary" }}>
+                    <ViewSidebarOutlinedIcon sx={{ transform: "scaleX(-1)" }} />
+                  </IconButton>
+                </Tooltip>
+              </>
+            )}
+          </Box>
+          <List sx={{ px: 1.5, py: 1 }}>
             {[...PAGES, { to: PROFILE, label: "Profile", icon: HomeOutlinedIcon }].map((p) => {
               const active = section === p.to;
               const Icon = active && "activeIcon" in p && p.activeIcon ? p.activeIcon : p.icon;
@@ -338,7 +328,24 @@ export default function DashboardLayout() {
         {/* most pages: a comfortable centred width · chat: full width (history sits right by the sidebar) */}
         <Box sx={{ maxWidth: FULL_WIDTH.includes(section) ? "none" : 1100, mx: "auto" }}>
           <HeaderContext.Provider value={setHeader}>
-            <Outlet />
+            {/* ✨ every screen glides in when you open it (key = path → replays on each navigation) */}
+            <Box
+              key={pathname}
+              sx={{
+                // animate `top` + opacity (NOT transform/filter) — those would make the floating
+                // "+" and "Save" buttons jump during the animation
+                position: "relative",
+                animation: `pageIn .45s ${EASE} backwards`,
+                "@keyframes pageIn": {
+                  from: { opacity: 0, top: "12px" },
+                  to: { opacity: 1, top: "0px" },
+                },
+                "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                height: FULL_WIDTH.includes(section) ? "100%" : undefined,
+              }}
+            >
+              <Outlet />
+            </Box>
           </HeaderContext.Provider>
         </Box>
       </Box>

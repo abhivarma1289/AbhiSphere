@@ -78,7 +78,8 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [x] **Voice notes**: record (or upload an audio file) → transcribe → saved as a note → embedded like any other note *(requested 2026-11-19)*
 - [x] Read aloud (🔊) + full-screen voice conversation in AI Chat — device voice (free); Gemini TTS needs billing (0 free quota)
 - [ ] Server TTS provider (higher-quality voices), audio returned/streamed to the browser
-- [ ] Voice sound effects: soft generated chimes (start/stop listening, thinking), on/off in Profile *(requested 2026-12-10)*
+- [x] Voice sound effects: soft generated chimes (start/stop listening, send, cancel), on/off in Profile *(requested 2026-12-10)*
+- [x] Assistant voice picker (device voices, tone, speed, preview)
 - [ ] Backend `SpeechToTextProvider` / `TextToSpeechProvider` interfaces (Gemini first; Whisper/ElevenLabs/local pluggable)
 - **Learn:** audio formats & encoding, file uploads, multimodal models, provider swapping for audio
 

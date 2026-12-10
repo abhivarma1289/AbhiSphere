@@ -1,4 +1,5 @@
 import { langForText, splitIntoSentences, toSpeakableText } from "./speakable-text";
+import { getVoicePrefs, TONE_PITCH } from "./voice-prefs";
 
 /**
  * The app's ONE voice (device text-to-speech).
@@ -25,9 +26,19 @@ export function subscribeSpeaker(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** All voices the device has (Chrome loads them lazily). */
+export function deviceVoices(): SpeechSynthesisVoice[] {
+  return speechSupported ? window.speechSynthesis.getVoices() : [];
+}
+
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
-  const voices = window.speechSynthesis.getVoices();
+  const voices = deviceVoices();
   const prefix = lang.split("-")[0];
+  // 1) the voice you chose in Profile — if it speaks this language
+  const chosen = getVoicePrefs().voiceName;
+  const mine = chosen && voices.find((v) => v.name === chosen && v.lang.replace("_", "-").startsWith(prefix));
+  if (mine) return mine;
+  // 2) otherwise the best automatic pick
   return (
     voices.find((v) => v.lang.replace("_", "-") === lang && /google/i.test(v.name)) ?? // best on Android/Chrome
     voices.find((v) => v.lang.replace("_", "-") === lang) ??
@@ -65,12 +76,15 @@ export function speakText(
   }
   const lang = langForText(text, preferredLang);
   const voice = pickVoice(lang);
+  const { tone, rate } = getVoicePrefs(); // Profile → Voice
   setOwner(id);
 
   sentences.forEach((sentence, i) => {
     const u = new SpeechSynthesisUtterance(sentence); // one per sentence: Chrome cuts long ones off
     u.lang = lang;
     if (voice) u.voice = voice;
+    u.pitch = TONE_PITCH[tone];
+    u.rate = rate;
     if (onSentence) u.onstart = () => currentOwner === id && onSentence(sentence);
     if (i === sentences.length - 1) {
       u.onend = () => {

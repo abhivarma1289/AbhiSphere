@@ -20,6 +20,7 @@ import { createVoiceNote } from "../api";
 import type { Note } from "../types";
 import { SPEECH_LANGS, useSpeechLang } from "../../voice/speech-langs";
 import { useBackButton } from "../../../lib/useBackButton";
+import { playChime } from "../../voice/sounds";
 
 /** Auto-stop so a forgotten recording can't grow forever (≈ 5 MB at phone quality). */
 const MAX_SECONDS = 10 * 60;
@@ -114,6 +115,7 @@ export default function VoiceRecorder({ open, onClose, onSaved }: Props) {
         void upload(blob);
       };
       recorder.start(1000); // a chunk every second → nothing lost if the tab struggles
+      playChime("start");
       setSeconds(0);
       setPhase("recording");
     } catch (e) {
@@ -130,10 +132,14 @@ export default function VoiceRecorder({ open, onClose, onSaved }: Props) {
   }
 
   function stop() {
-    if (recorderRef.current?.state === "recording") recorderRef.current.stop(); // → onstop → upload
+    if (recorderRef.current?.state === "recording") {
+      if (!discardRef.current) playChime("stop");
+      recorderRef.current.stop(); // → onstop → upload
+    }
   }
 
   function cancel() {
+    if (recorderRef.current?.state === "recording") playChime("cancel");
     discardRef.current = true;
     stop();
     releaseMic();

@@ -22,6 +22,7 @@ import type { ThemePreference } from "../../theme/ThemeProvider";
 import { ACCENTS, type Accent } from "../../theme/themes";
 import { SPEECH_LANGS, useSpeechLang } from "../voice/speech-langs";
 import { APP_NAME } from "../../config/brand";
+import VoiceSettings from "../voice/VoiceSettings";
 
 /** Light / Dark / Auto, each shown as a tiny preview of the app. */
 const THEMES: { pref: ThemePreference; label: string; bg: string; card: string; split?: boolean }[] = [
@@ -170,7 +171,7 @@ export default function ProfilePage() {
           fullWidth
           size="small"
           label="I speak"
-          helperText="Used for voice notes and the search mic"
+          helperText="Used for voice notes, the mics and the assistant's voice"
           value={speechLang}
           onChange={(e) => setSpeechLang(e.target.value)}
         >
@@ -180,6 +181,7 @@ export default function ProfilePage() {
             </MenuItem>
           ))}
         </TextField>
+        <VoiceSettings lang={speechLang} />
       </Section>
 
       <Button

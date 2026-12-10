@@ -44,10 +44,10 @@
 | N4 | **Merge Tasks into Notes ("Vault")** | One list with filters (Notes · Tasks · Voice · Documents) · any note can get a due time ⏰ + ✓ · "Today" view on Home |
 | N5 | **App-wide AI context** | One index for notes, documents, tasks/reminders, chats (later expenses, meetings) → "what's pending this week?" |
 | N6 | **Reminders that reach you** | A: push notifications (free) → B: WhatsApp/SMS (small cost) → C: **AI phone call** to your verified number (paid per minute; consent + Indian telecom rules) |
-| N7 | **Voice sound effects** | Soft generated chimes for listening / thinking, on/off in Profile |
+| N7 | **Voice sound effects** ✅ | Soft generated chimes for listening / thinking, on/off in Profile |
 | N8 | **Documents vault** (shared 2026-12-10) | Store certificates, ID cards, personal documents and their photos/scans · folders/categories (Identity, Education, Medical, Finance, Vehicle…) · expiry date → reminder · view/download/share · 🔒 **encrypted at rest**, behind **App Lock**, and **never sent to AI by default** (no OCR/embedding unless you switch it on per document) |
 | N9 | **Password manager** (shared 2026-12-10) | Like Google Password Manager: site/app + URL + username + password (+ notes) · copy with one tap · show/hide · password generator · search · later: "open site", weak/reused-password check · 🔒 **encrypted** (AES-256-GCM, key never stored next to the data), behind **App Lock**, **never sent to AI**, never logged |
-| N10 | **Assistant voices** (shared 2026-12-10) | Pick the AI's voice: **female / male / other** + language, with a "preview" button · now: the device's built-in voices (free) · later: natural AI voices (Gemini / ElevenLabs — paid) |
+| N10 | **Assistant voices** (shared 2026-12-10) ✅ device voices + tone + speed + preview · ⏳ natural cloud voices (Google Cloud TTS — needs a card; Telugu/Tamil missing on Mac) | Pick the AI's voice: **female / male / other** + language, with a "preview" button · now: the device's built-in voices (free) · later: natural AI voices (Gemini / ElevenLabs — paid) |
 
 ### 0.4 🧭 Order we'll go (waves)
 
@@ -56,7 +56,7 @@ Each wave ends with something you can **use on your phone**. AI parts stay in le
 | Wave | Goal | What's in it | Priority |
 |---|---|---|---|
 | **0. Quick safety** ✅ | Close a risk | Remove `window.getToken` debug helper — **done 2026-12-10** | **P1** |
-| **1. Identity & feel** | Looks and feels like a real app | ~~N1 rename + icon~~ ✅ · ~~N2 PWA~~ ✅ · ~~N3 Home animation~~ ✅ · polish Tasks / AI Tools / Login · N7 sound effects · N10 voice picker (device voices) | **P1** |
+| **1. Identity & feel** | Looks and feels like a real app | ~~N1 rename + icon~~ ✅ · ~~N2 PWA~~ ✅ · ~~N3 Home animation~~ ✅ · polish Tasks / AI Tools / Login · ~~N7 sound effects~~ ✅ · ~~N10 voice picker (device voices)~~ ✅ · smooth page transitions ✅ | **P1** |
 | **2. One Vault** | Notes and tasks in one place | N4 merge (due time + ✓ on any note) · Today view · task filters (Today / Week / Overdue) | **P1** |
 | **3. AI knows & acts** *(L4)* | Ask and act across the whole app | N5 app-wide index · **tool calling**: "remind me to pay rent on Friday" creates it, with confirm · Expenses CRUD (so the AI can track spending) · structured output · AI chat titles | **P1** |
 | **4. Go live** | Works outside home Wi-Fi | Auth guard, env validation, Helmet + rate limits, AI cost logging · CI · **deploy** (Atlas + Render + Vercel) · real domain | **P1** |

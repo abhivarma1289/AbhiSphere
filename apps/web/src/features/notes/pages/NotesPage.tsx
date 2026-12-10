@@ -318,7 +318,7 @@ export default function NotesPage() {
 
       {/* the cards — a masonry grid: 1 column on phones, 2–3 on bigger screens */}
       <Box sx={{ columnCount: { xs: 1, sm: 2, lg: 3 }, columnGap: 1.5 }}>
-        {visible.map((n) => {
+        {visible.map((n, ni) => {
           const kind = kindOf(n);
           const hit = "chunkIndex" in n && n.chunkIndex !== undefined ? n.chunkIndex : null;
           return (
@@ -329,6 +329,10 @@ export default function NotesPage() {
                 display: "block",
                 width: "100%",
                 breakInside: "avoid",
+                // ✨ cards appear in a gentle wave (first 12 only — the rest are below the fold)
+                animation: `cardIn .4s cubic-bezier(.2,.8,.2,1) ${Math.min(ni, 12) * 35}ms backwards`,
+                "@keyframes cardIn": { from: { opacity: 0, transform: "translateY(10px) scale(.98)" }, to: { opacity: 1, transform: "none" } },
+                "@media (prefers-reduced-motion: reduce)": { animation: "none" },
                 mb: 1.5,
                 textAlign: "left",
                 bgcolor: "surface.main",

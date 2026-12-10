@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useSpeechRecognition } from "./useSpeechRecognition";
+import { playChime } from "./sounds";
 
 /**
  * 🎤 Dictation, the same everywhere in the app (chat box, notes search…):
@@ -33,14 +34,17 @@ export function useDictation(lang: string, onText: (text: string) => void) {
     collected.current = "";
     ending.current = "listening";
     setActive(true);
+    playChime("start");
     speech.start(lang); // keeps listening until done() / cancel()
   }
   function done() {
     ending.current = "keep";
+    playChime("stop");
     speech.stop(); // the last words arrive, then onEnd hands them over
   }
   function cancel() {
     ending.current = "discard";
+    playChime("cancel");
     speech.stop();
   }
 

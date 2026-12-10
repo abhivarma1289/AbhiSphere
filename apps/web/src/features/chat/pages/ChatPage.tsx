@@ -43,6 +43,7 @@ import { usePageHeader } from "../../../layouts/header";
 import { useBackButton } from "../../../lib/useBackButton";
 import SpeakButton from "../../voice/SpeakButton";
 import { speakText, stopSpeaking } from "../../voice/speaker";
+import { playChime } from "../../voice/sounds";
 import VoiceScreen, { type VoicePhase } from "../components/VoiceScreen";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import HistoryIcon from "@mui/icons-material/History";
@@ -182,7 +183,10 @@ export default function ChatPage() {
       if (!voiceModeRef.current || voicePhaseRef.current !== "listening") return;
       const question = heardRef.current.trim();
       heardRef.current = "";
-      if (question) void talk(question);
+      if (question) {
+        playChime("send");
+        void talk(question);
+      }
       else {
         setVoiceNote("Didn't catch that — tap to talk");
         setPhase("idle");
@@ -197,6 +201,7 @@ export default function ChatPage() {
     setAiCaption("");
     setVoiceNote("");
     setPhase("listening");
+    playChime("start");
     speech.start(speechLang, { continuous: false }); // ends by itself when you pause
   }
 
@@ -228,6 +233,7 @@ export default function ChatPage() {
   }
 
   function exitVoiceMode() {
+    if (voiceModeRef.current) playChime("cancel");
     voiceModeRef.current = false;
     setVoiceMode(false);
     setPhase("idle");
@@ -252,6 +258,7 @@ export default function ChatPage() {
       heardRef.current = "";
       setHeard("");
       setPhase("idle"); // first, so the mic's "ended" event doesn't send anything
+      playChime("stop");
       speech.stop();
     } else listen();
   }
@@ -564,7 +571,20 @@ export default function ChatPage() {
                 const mine = m.role === "user";
                 const isTyping = !mine && !m.content && streaming && i === messages.length - 1;
                 return (
-                  <Box key={i} sx={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
+                  <Box
+                    key={i}
+                    sx={{
+                      display: "flex",
+                      justifyContent: mine ? "flex-end" : "flex-start",
+                      // ✨ new messages slide in (mine from the right, the AI's from below)
+                      animation: `msgIn .35s cubic-bezier(.2,.8,.2,1) backwards`,
+                      "@keyframes msgIn": {
+                        from: { opacity: 0, transform: mine ? "translateX(12px)" : "translateY(8px)" },
+                        to: { opacity: 1, transform: "none" },
+                      },
+                      "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                    }}
+                  >
                     <Box
                       sx={{
                         maxWidth: mine ? { xs: "85%", sm: "70%" } : "100%",
