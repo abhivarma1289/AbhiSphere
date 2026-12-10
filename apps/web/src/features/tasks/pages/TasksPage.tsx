@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useTasks } from "../hooks";
 import TaskForm from "../components/TaskForm";
 import SheetTopBar from "../../../components/SheetTopBar";
@@ -34,6 +35,15 @@ export default function TasksPage() {
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [formOpen, setFormOpen] = useState(false);
   useBackButton(formOpen, () => setFormOpen(false)); // 📱 phone Back closes the form
+
+  // Home → "Add a task" opens the form straight away
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("new")) {
+      setParams({}, { replace: true });
+      setFormOpen(true);
+    }
+  }, [params, setParams]);
   const [toDelete, setToDelete] = useState<Task | null>(null);
 
   return (
@@ -122,15 +132,7 @@ export default function TasksPage() {
           </Fab>
           <Dialog open={formOpen} onClose={() => setFormOpen(false)} fullScreen>
             {/* 📱 ← back top-left, Add top-right (submits the form below) */}
-            <SheetTopBar
-              title="New task"
-              onBack={() => setFormOpen(false)}
-              action={
-                <Button type="submit" form="new-task-form" variant="contained">
-                  Add
-                </Button>
-              }
-            />
+            <SheetTopBar title="New task" onBack={() => setFormOpen(false)} />
             <DialogContent>
               <Box sx={{ mt: 1 }}>
                 <TaskForm
@@ -143,6 +145,12 @@ export default function TasksPage() {
                 />
               </Box>
             </DialogContent>
+            {/* 📱 the main action sits at the BOTTOM, in thumb reach */}
+            <Box sx={{ p: 2, pb: "calc(16px + env(safe-area-inset-bottom))" }}>
+              <Button type="submit" form="new-task-form" variant="contained" size="large" fullWidth sx={{ py: 1.5, fontSize: 16 }}>
+                Add task
+              </Button>
+            </Box>
           </Dialog>
         </>
       )}

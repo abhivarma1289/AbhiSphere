@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
+  InputBase,
+  ButtonBase,
   Box,
   Button,
   Chip,
@@ -10,10 +12,8 @@ import {
   DialogTitle,
   SwipeableDrawer,
   IconButton,
-  InputAdornment,
   Paper,
   Stack,
-  TextField,
   Tooltip,
   Typography,
   useMediaQuery,
@@ -24,7 +24,8 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import StopIcon from "@mui/icons-material/Stop";
 import ReactMarkdown from "react-markdown";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { setAmbientBusy } from "../../../theme/ambient";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import {
   deleteAllConversations,
@@ -44,8 +45,13 @@ import SpeakButton from "../../voice/SpeakButton";
 import { speakText, stopSpeaking } from "../../voice/speaker";
 import VoiceScreen, { type VoicePhase } from "../components/VoiceScreen";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
+import HistoryIcon from "@mui/icons-material/History";
 import MicNoneOutlinedIcon from "@mui/icons-material/MicNoneOutlined";
-import DictationBar from "../components/DictationBar";
+import DictationBar from "../../../components/DictationBar";
+import { useDictation } from "../../voice/useDictation";
+
+/** Messages, header and composer share one centred column → their edges line up. */
+const COLUMN = 800;
 
 /** ChatGPT-style filled round button (send / stop / voice) */
 const roundButton = {
@@ -79,6 +85,24 @@ export default function ChatPage() {
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState("");
   const [listOpen, setListOpen] = useState(false); // phone: chat list drawer
+  // 💻 desktop: chat history panel — hidden by default, toggle with the 🕘 button (remembered)
+  const [historyOpen, setHistoryOpen] = useState(() => {
+    try {
+      return localStorage.getItem("abhisphere.chat.history") === "open";
+    } catch {
+      return false;
+    }
+  });
+  function toggleHistory() {
+    setHistoryOpen((o) => {
+      try {
+        localStorage.setItem("abhisphere.chat.history", o ? "closed" : "open");
+      } catch {
+        /* fine */
+      }
+      return !o;
+    });
+  }
   useBackButton(listOpen, () => setListOpen(false)); // 📱 phone Back closes the list
 
   // 👉 swipe RIGHT anywhere on the chat → open your chats (like the ChatGPT/Gemini apps)
@@ -140,26 +164,21 @@ export default function ChatPage() {
     setVoicePhase(p);
   };
 
-  const [dictating, setDictating] = useState(false); // 🎤 ChatGPT-style waves bar
-  const inputBeforeDictation = useRef("");
-  const discardDictation = useRef(false);
+  // 🎤 dictation into the box — the app-wide waves bar (✓ keeps the words, ✕ throws them away)
+  const dictation = useDictation(speechLang, (text) =>
+    setInput((prev) => (prev ? `${prev.trimEnd()} ${text}` : text)),
+  );
 
+  // 🎧 Voice mode listener
   const speech = useSpeechRecognition(
     (text) => {
-      if (!voiceModeRef.current && discardDictation.current) return; // ✕ pressed → throw it away
-      if (voiceModeRef.current) {
-        heardRef.current = `${heardRef.current} ${text}`.trim();
-        setHeard(heardRef.current);
-      }
-      else setInput((prev) => (prev ? `${prev.trimEnd()} ${text.trim()}` : text.trim()));
+      if (!voiceModeRef.current) return;
+      heardRef.current = `${heardRef.current} ${text}`.trim();
+      setHeard(heardRef.current);
     },
     // the mic stopped (you paused) → in Voice mode, that's "send"
     () => {
-      if (!voiceModeRef.current) {
-        setDictating(false);
-        return;
-      }
-      if (voicePhaseRef.current !== "listening") return;
+      if (!voiceModeRef.current || voicePhaseRef.current !== "listening") return;
       const question = heardRef.current.trim();
       heardRef.current = "";
       if (question) void talk(question);
@@ -169,22 +188,6 @@ export default function ChatPage() {
       }
     },
   );
-
-  function startDictation() {
-    inputBeforeDictation.current = input;
-    discardDictation.current = false;
-    setDictating(true);
-    speech.start(speechLang); // keeps listening until ✓ or ✕
-  }
-
-  function finishDictation(keep: boolean) {
-    if (!keep) {
-      discardDictation.current = true;
-      setInput(inputBeforeDictation.current); // ✕ = as if you never spoke
-    }
-    speech.stop();
-    setDictating(false);
-  }
 
   function listen() {
     stopSpeaking();
@@ -252,6 +255,32 @@ export default function ChatPage() {
     } else listen();
   }
 
+  // shortcuts from Home: ?notes=1 (ask my notes) · ?dictate=1 (🎤) · ?voice=1 (🎧)
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const voice = params.get("voice");
+    const dictate = params.get("dictate");
+    const notes = params.get("notes");
+    if (!voice && !dictate && !notes) return;
+    setParams({}, { replace: true });
+    if (notes) {
+      setUseNotes(true);
+      try {
+        localStorage.setItem("abhisphere.chat.useNotes", "1");
+      } catch {
+        /* fine */
+      }
+    }
+    if (voice) startVoiceMode();
+    else if (dictate && dictation.supported) dictation.start();
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the app background pulses while the AI is answering
+  useEffect(() => {
+    setAmbientBusy(streaming);
+    return () => setAmbientBusy(false);
+  }, [streaming]);
+
   // leaving the chat page ends Voice mode (mic + voice off)
   useEffect(() => () => {
     voiceModeRef.current = false;
@@ -304,7 +333,6 @@ export default function ChatPage() {
   async function send(text = input): Promise<string> {
     const message = text.trim();
     if (!message || streaming) return "";
-    if (speech.listening && !voiceModeRef.current) speech.stop();
     let answer = "";
 
     setError("");
@@ -426,15 +454,35 @@ export default function ChatPage() {
           md: "calc(100dvh - 64px - 48px)",
         },
         display: "flex",
-        gap: 2,
+            gap: 2,
         minHeight: 0,
       }}
     >
-      {/* Desktop: chat list always visible on the left */}
+      {/* Desktop: chat history slides in from the left when you open it */}
       {isDesktop && (
-        <Paper variant="outlined" sx={{ width: 280, flexShrink: 0, overflow: "hidden" }}>
-          {list}
-        </Paper>
+        <Box
+          aria-hidden={!historyOpen}
+          sx={{
+            width: historyOpen ? 296 : 0, // 280 panel + 16 gap
+            flexShrink: 0,
+            overflow: "hidden",
+            transition: "width .3s cubic-bezier(.2,.8,.2,1)",
+          }}
+        >
+          <Paper
+            variant="outlined"
+            sx={{
+              width: 280,
+              height: "100%",
+              overflow: "hidden",
+              opacity: historyOpen ? 1 : 0,
+              transform: historyOpen ? "translateX(0)" : "translateX(-24px)",
+              transition: "opacity .25s ease, transform .3s cubic-bezier(.2,.8,.2,1)",
+            }}
+          >
+            {list}
+          </Paper>
+        </Box>
       )}
 
       {/* Phone: chat list slides in */}
@@ -459,15 +507,13 @@ export default function ChatPage() {
       >
         {/* Desktop header: title · new chat (phones: these are in the app's top bar) */}
         {isDesktop && (
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-          {!isDesktop && (
-            <Tooltip title="Your chats">
-              <IconButton onClick={() => setListOpen(true)} aria-label="open chat list">
-                <ForumOutlinedIcon />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Typography variant="h6" noWrap sx={{ flex: 1, minWidth: 0 }}>
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1, width: "100%", maxWidth: COLUMN, mx: "auto" }}>
+          <Tooltip title={historyOpen ? "Hide chat history" : "Show chat history"}>
+            <IconButton onClick={toggleHistory} aria-label="toggle chat history" color={historyOpen ? "primary" : "default"}>
+              <HistoryIcon />
+            </IconButton>
+          </Tooltip>
+          <Typography variant="subtitle1" fontWeight={600} noWrap sx={{ flex: 1, minWidth: 0 }}>
             {activeTitle}
           </Typography>
           <Tooltip title="New chat">
@@ -479,21 +525,40 @@ export default function ChatPage() {
         )}
 
         {/* Messages */}
-        <Box sx={{ flex: 1, overflowY: "auto", minHeight: 0, px: { xs: 0.5, sm: 1 } }}>
+        <Box sx={{ flex: 1, overflowY: "auto", minHeight: 0, px: { xs: 0.5, md: 0 } }}>
           {messages.length === 0 ? (
-            <Stack alignItems="center" justifyContent="center" spacing={2} sx={{ height: "100%", textAlign: "center", px: 2 }}>
-              <Typography variant="h5" fontWeight={700}>
-                How can I help?
+            <Stack justifyContent="center" spacing={2.5} sx={{ height: "100%", maxWidth: COLUMN, mx: "auto", px: { xs: 0.5, sm: 0 } }}>
+              <Typography sx={{ fontSize: { xs: 28, md: 36 }, fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.2 }}>
+                <Box
+                  component="span"
+                  sx={{ background: (t) => t.palette.brand.gradient, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}
+                >
+                  How can I help?
+                </Box>
               </Typography>
-              <Typography color="text.secondary">I remember everything you say in this chat.</Typography>
-              <Stack direction="row" flexWrap="wrap" justifyContent="center" gap={1}>
+              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" }, gap: 1 }}>
                 {SUGGESTIONS.map((s) => (
-                  <Chip key={s} label={s} onClick={() => void send(s)} variant="outlined" />
+                  <ButtonBase
+                    key={s}
+                    onClick={() => void send(s)}
+                    sx={{
+                      justifyContent: "flex-start",
+                      textAlign: "left",
+                      p: 1.75,
+                      borderRadius: 4,
+                      bgcolor: "surface.main",
+                      fontSize: 14,
+                      lineHeight: 1.4,
+                      "&:hover": { bgcolor: "surface.high" },
+                    }}
+                  >
+                    {s}
+                  </ButtonBase>
                 ))}
-              </Stack>
+              </Box>
             </Stack>
           ) : (
-            <Stack spacing={1.5} sx={{ py: 1 }}>
+            <Stack spacing={2} sx={{ py: 1, maxWidth: COLUMN, mx: "auto" }}>
               {messages.map((m, i) => {
                 const mine = m.role === "user";
                 const isTyping = !mine && !m.content && streaming && i === messages.length - 1;
@@ -501,14 +566,15 @@ export default function ChatPage() {
                   <Box key={i} sx={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
                     <Box
                       sx={{
-                        maxWidth: { xs: "88%", sm: "75%" },
-                        px: 1.75,
-                        py: 1,
-                        borderRadius: 3,
+                        maxWidth: mine ? { xs: "85%", sm: "70%" } : "100%",
                         borderBottomRightRadius: mine ? 6 : undefined,
                         borderBottomLeftRadius: mine ? undefined : 6,
-                        bgcolor: mine ? "primary.main" : "action.hover",
-                        color: mine ? "primary.contrastText" : "text.primary",
+                        // me: a soft bubble · AI: plain text on the page (cleaner to read)
+                        bgcolor: mine ? "surface.high" : "transparent",
+                        color: "text.primary",
+                        px: mine ? 2 : 0.5,
+                        py: mine ? 1.25 : 0.5,
+                        borderRadius: mine ? 5 : 0,
                         overflowWrap: "anywhere",
                         "& p": { my: 0.5 },
                         "& ul, & ol": { my: 0.5, pl: 2.5 },
@@ -540,7 +606,7 @@ export default function ChatPage() {
                               variant="outlined"
                               icon={<MenuBookOutlinedIcon />}
                               label={`[${n + 1}] ${s.title}`}
-                              onClick={() => navigate(`/dashboard/notes?open=${s.noteId}`)}
+                              onClick={() => navigate(`/dashboard/notes/${s.noteId}`)}
                               sx={{ maxWidth: "100%" }}
                             />
                             ),
@@ -557,7 +623,7 @@ export default function ChatPage() {
         </Box>
 
         {error && (
-          <Alert severity="error" onClose={() => setError("")} sx={{ mt: 1 }}>
+          <Alert severity="error" onClose={() => setError("")} sx={{ mt: 1, width: "100%", maxWidth: COLUMN, mx: "auto" }}>
             {error}
           </Alert>
         )}
@@ -574,70 +640,80 @@ export default function ChatPage() {
             e.preventDefault();
             void send();
           }}
-          sx={{ pt: 1, pb: "env(safe-area-inset-bottom)" }}
+          sx={{ pt: 1, pb: "env(safe-area-inset-bottom)", width: "100%", maxWidth: COLUMN, mx: "auto" }}
         >
-          <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
-            <Chip
-              icon={<MenuBookOutlinedIcon />}
-              label={useNotes ? "Using my notes" : "Use my notes"}
-              color={useNotes ? "primary" : "default"}
-              variant={useNotes ? "filled" : "outlined"}
-              onClick={toggleUseNotes}
-              aria-pressed={useNotes}
-              sx={{ minHeight: 36 }}
-            />
-          </Stack>
-          {dictating ? (
-            <DictationBar
-              talking={!!speech.interim}
-              onCancel={() => finishDictation(false)}
-              onDone={() => finishDictation(true)}
-            />
+          {dictation.active ? (
+            <DictationBar talking={dictation.talking} onCancel={dictation.cancel} onDone={dictation.done} />
           ) : (
-            <TextField
-              fullWidth
-              multiline
-              maxRows={5}
-              placeholder="Message…"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void send();
-                }
+            // a "composer": what you type on top · tools in one aligned row below
+            <Box
+              sx={{
+                bgcolor: "surface.main",
+                borderRadius: 7,
+                px: 1,
+                pt: 1,
+                pb: 0.75,
+                border: "1px solid transparent",
+                transition: "border-color .2s, box-shadow .2s",
+                "&:focus-within": { borderColor: "divider", boxShadow: "0 4px 18px rgba(0,0,0,.12)" },
               }}
-              slotProps={{
-                htmlInput: { maxLength: 5000, enterKeyHint: "send" },
-                input: {
-                  sx: { borderRadius: 6, alignItems: "flex-end", pr: 0.75 },
-                  endAdornment: (
-                    <InputAdornment position="end" sx={{ alignSelf: "flex-end", mb: 1, gap: 0.5 }}>
-                      {/* 🎤 dictate into the box */}
-                      {speech.supported && !streaming && (
-                        <IconButton aria-label="dictate" onClick={startDictation}>
-                          <MicNoneOutlinedIcon />
-                        </IconButton>
-                      )}
-                      {/* the round button: stop · send · or 🎧 voice conversation (empty box) */}
-                      {streaming ? (
-                        <IconButton aria-label="stop" onClick={stop} sx={roundButton}>
-                          <StopIcon />
-                        </IconButton>
-                      ) : input.trim() || !speech.supported ? (
-                        <IconButton aria-label="send" type="submit" disabled={!input.trim()} sx={roundButton}>
-                          <ArrowUpwardIcon />
-                        </IconButton>
-                      ) : (
-                        <IconButton aria-label="start voice conversation" onClick={startVoiceMode} sx={roundButton}>
-                          <GraphicEqIcon />
-                        </IconButton>
-                      )}
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
+            >
+              <InputBase
+                fullWidth
+                multiline
+                maxRows={6}
+                placeholder="Ask AbhiSphere…"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+                inputProps={{ maxLength: 5000, enterKeyHint: "send", "aria-label": "message" }}
+                sx={{ px: 1.25, py: 0.75, fontSize: 16, lineHeight: 1.5 }}
+              />
+              <Stack direction="row" alignItems="center" spacing={0.5} sx={{ mt: 0.5 }}>
+                {/* 📚 answer from my notes */}
+                <Tooltip title={useNotes ? "Answering from your notes — tap to turn off" : "Answer from my notes"}>
+                  <Chip
+                    icon={<MenuBookOutlinedIcon />}
+                    label="Notes"
+                    color={useNotes ? "primary" : "default"}
+                    variant={useNotes ? "filled" : "outlined"}
+                    onClick={toggleUseNotes}
+                    aria-pressed={useNotes}
+                    sx={{ height: 36, borderRadius: 999 }}
+                  />
+                </Tooltip>
+                <Box sx={{ flex: 1 }} />
+                {/* 🎤 dictate into the box */}
+                {dictation.supported && !streaming && (
+                  <Tooltip title="Dictate">
+                    <IconButton aria-label="dictate" onClick={dictation.start}>
+                      <MicNoneOutlinedIcon />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {/* the round button: stop · send · or 🎧 voice conversation (empty box) */}
+                {streaming ? (
+                  <IconButton aria-label="stop" onClick={stop} sx={roundButton}>
+                    <StopIcon />
+                  </IconButton>
+                ) : input.trim() || !speech.supported ? (
+                  <IconButton aria-label="send" type="submit" disabled={!input.trim()} sx={roundButton}>
+                    <ArrowUpwardIcon />
+                  </IconButton>
+                ) : (
+                  <Tooltip title="Talk with AbhiSphere">
+                    <IconButton aria-label="start voice conversation" onClick={startVoiceMode} sx={roundButton}>
+                      <GraphicEqIcon />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Stack>
+            </Box>
           )}
         </Box>
       </Box>

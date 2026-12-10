@@ -19,7 +19,7 @@ export class CreateNoteDto {
   @ApiPropertyOptional({ example: 'Buy milk, eggs and bread on the way home' })
   @IsOptional()
   @IsString()
-  @MaxLength(20000)
+  @MaxLength(300000) // documents can be long (same cap as uploads)
   content?: string;
 
   @ApiPropertyOptional({ example: ['home', 'shopping'] })

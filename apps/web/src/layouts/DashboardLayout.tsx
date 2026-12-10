@@ -20,6 +20,7 @@ import {
 } from "@mui/material";
 import type { SvgIconComponent } from "@mui/icons-material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ViewSidebarOutlinedIcon from "@mui/icons-material/ViewSidebarOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import HomeIcon from "@mui/icons-material/Home";
 import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
@@ -34,8 +35,12 @@ import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import { useState } from "react";
 import { getAuth } from "firebase/auth";
 import { HeaderContext, type HeaderConfig } from "./header";
+import AmbientBackground from "../theme/ambient";
+import { alpha } from "@mui/material/styles";
 
 const SIDEBAR_WIDTH = 232;
+const SIDEBAR_COLLAPSED = 80;
+const EASE = "cubic-bezier(.2,.8,.2,1)"; // smooth, "settles" at the end
 const BOTTOM_NAV_HEIGHT = 64;
 
 type Page = {
@@ -58,9 +63,34 @@ const PAGES: Page[] = [
 
 const PROFILE = "/dashboard/profile";
 
+/** Pages that use the whole width (they centre their own content). */
+const FULL_WIDTH = ["/dashboard/chat"];
+
 function titleFor(path: string): string {
   if (path === PROFILE) return "Profile";
   return PAGES.find((p) => p.to === path)?.label ?? "AbhiSphere";
+}
+
+/** AbhiSphere's own mark: a small glowing sphere (same idea as the voice orb) */
+function BrandMark({ size = 22 }: { size?: number }) {
+  // monochrome sphere: black in light mode, white in dark mode — a soft highlight makes it 3D
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      sx={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        flexShrink: 0,
+        bgcolor: "text.primary",
+        backgroundImage: (t) =>
+          t.palette.mode === "dark"
+            ? "radial-gradient(circle at 35% 30%, #ffffff 0%, #e8e8e8 45%, #9a9a9a 100%)"
+            : "radial-gradient(circle at 35% 30%, #5a5a5a 0%, #1f1f1f 50%, #000000 100%)",
+      }}
+    />
+  );
 }
 
 /** The signed-in user's photo, or the first letter of their name/email. */
@@ -75,7 +105,8 @@ function UserAvatar({ size = 28, active = false }: { size?: number; active?: boo
         width: size,
         height: size,
         fontSize: size * 0.45,
-        bgcolor: "primary.main",
+        background: (t) => t.palette.brand.gradient,
+        color: "#fff",
         outline: active ? "2px solid" : "none",
         outlineColor: "text.primary",
         outlineOffset: 2,
@@ -101,10 +132,35 @@ export default function DashboardLayout() {
 
   const [header, setHeader] = useState<HeaderConfig>({}); // what the current page put in the top bar
 
-  const isTab = pathname === PROFILE || PAGES.some((p) => p.tab && p.to === pathname);
-  const showBottomNav = isMobile; // same on EVERY page — tabs never jump around
-  const showBack = isMobile && !isTab; // inner pages (AI Tools, Meetings…) → ← Home
-  const tabValue = pathname === PROFILE ? PROFILE : PAGES.find((p) => p.tab && p.to === pathname)?.to ?? false;
+  // 💻 sidebar: full (icons + names) or collapsed (icons only) — remembered on this device
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("abhisphere.sidebar") === "collapsed";
+    } catch {
+      return false;
+    }
+  });
+  function toggleSidebar() {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem("abhisphere.sidebar", c ? "full" : "collapsed");
+      } catch {
+        /* fine */
+      }
+      return !c;
+    });
+  }
+  const sidebarWidth = collapsed ? SIDEBAR_COLLAPSED : SIDEBAR_WIDTH;
+
+  /** /dashboard/notes/123 belongs to "Notes" */
+  const sectionOf = (path: string) => (path === "/dashboard" ? "/dashboard" : path.split("/").slice(0, 3).join("/"));
+  const section = sectionOf(pathname);
+  const isDetail = pathname !== section; // e.g. a single note's screen
+  const isTab = !isDetail && (pathname === PROFILE || PAGES.some((p) => p.tab && p.to === pathname));
+  const showBottomNav = isMobile && !isDetail; // a note being edited gets the whole screen
+  const showBack = isMobile && !isTab; // inner pages → ← back one level
+  const backTo = isDetail ? section : "/dashboard";
+  const tabValue = section === PROFILE ? PROFILE : PAGES.find((p) => p.tab && p.to === section)?.to ?? false;
 
   return (
     <Box
@@ -116,22 +172,23 @@ export default function DashboardLayout() {
         "--bottom-nav": showBottomNav ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom))` : "0px",
       }}
     >
-      {/* ── top bar ── */}
+      <AmbientBackground />
+
+      {/* ── top bar (frosted glass, the glow shows through) ── */}
       <AppBar
         position="fixed"
         color="inherit"
         elevation={0}
         sx={{
           zIndex: (t) => t.zIndex.drawer + 1,
-          bgcolor: "background.paper",
-          borderBottom: 1,
-          borderColor: "divider",
+          bgcolor: (t) => alpha(t.palette.background.default, 0.72),
+          backdropFilter: "blur(16px) saturate(1.4)",
           pt: "env(safe-area-inset-top)",
         }}
       >
         <Toolbar sx={{ gap: 1, minHeight: { xs: 56 }, px: { xs: 1.5, md: 2 } }}>
           {showBack && (
-            <IconButton edge="start" aria-label="back" onClick={() => navigate("/dashboard")}>
+            <IconButton edge="start" aria-label="back" onClick={() => navigate(backTo)}>
               <ArrowBackIcon />
             </IconButton>
           )}
@@ -143,23 +200,78 @@ export default function DashboardLayout() {
                 noWrap
                 sx={{ flex: 1, minWidth: 0, fontSize: 21, letterSpacing: -0.3 }}
               >
-                {header.title ?? (pathname === "/dashboard" ? "AbhiSphere" : titleFor(pathname))}
+                {header.title ??
+                  (pathname === "/dashboard" ? (
+                    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
+                      <BrandMark /> AbhiSphere
+                    </Box>
+                  ) : (
+                    titleFor(section)
+                  ))}
               </Typography>
               {header.actions}
             </>
           ) : (
             <>
-              <Typography
-                variant="h6"
-                fontWeight={800}
-                component={RouterLink}
-                to="/dashboard"
-                sx={{ width: SIDEBAR_WIDTH - 16, color: "text.primary", textDecoration: "none", letterSpacing: -0.3 }}
+              {/* brand area is exactly as wide as the sidebar → the page title lines up with the page */}
+              <Box
+                sx={{
+                  width: sidebarWidth - 16,
+                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1,
+                  overflow: "hidden",
+                  transition: `width .28s ${EASE}`,
+                }}
               >
-                AbhiSphere
-              </Typography>
+                {/* the logo is the menu button: tap to collapse/expand (hover shows the sidebar icon) */}
+                <Tooltip title={collapsed ? "Expand menu" : "Collapse menu"}>
+                  <IconButton
+                    onClick={toggleSidebar}
+                    aria-label="toggle menu"
+                    sx={{
+                      // centred exactly above the sidebar icons (16px bar padding + 24 = 40 = rail centre)
+                      width: 48,
+                      height: 48,
+                      "& .logo, & .dock": { position: "absolute", transition: "opacity .15s, transform .2s" },
+                      "& .dock": { opacity: 0, transform: "scale(.8)" },
+                      "&:hover .logo": { opacity: 0, transform: "scale(.8)" },
+                      "&:hover .dock": { opacity: 1, transform: "scale(1)" },
+                    }}
+                  >
+                    <Box component="span" className="logo" sx={{ display: "flex" }}>
+                      <BrandMark size={26} />
+                    </Box>
+                    <ViewSidebarOutlinedIcon
+                      className="dock"
+                      sx={{ transform: collapsed ? "scaleX(-1)" : "none" }}
+                    />
+                  </IconButton>
+                </Tooltip>
+                <Typography
+                  variant="h6"
+                  fontWeight={700}
+                  component={RouterLink}
+                  to="/dashboard"
+                  sx={{
+                    color: "text.primary",
+                    textDecoration: "none",
+                    letterSpacing: -0.3,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 1,
+                    whiteSpace: "nowrap",
+                    opacity: collapsed ? 0 : 1,
+                    transition: `opacity .2s ${EASE}`,
+                    pointerEvents: collapsed ? "none" : "auto",
+                  }}
+                >
+                  AbhiSphere
+                </Typography>
+              </Box>
               <Typography variant="subtitle1" fontWeight={600} color="text.secondary" noWrap sx={{ flex: 1 }}>
-                {titleFor(pathname)}
+                {titleFor(section)}
               </Typography>
               {header.actions}
               <Tooltip title="Profile & settings">
@@ -172,41 +284,57 @@ export default function DashboardLayout() {
         </Toolbar>
       </AppBar>
 
-      {/* ── desktop sidebar ── */}
+      {/* ── desktop sidebar: full or icons-only (icons never move; names fade) ── */}
       {!isMobile && (
         <Drawer
           variant="permanent"
           sx={{
-            width: SIDEBAR_WIDTH,
+            width: sidebarWidth,
             flexShrink: 0,
-            "& .MuiDrawer-paper": { width: SIDEBAR_WIDTH, boxSizing: "border-box", borderRight: 1, borderColor: "divider" },
+            transition: `width .28s ${EASE}`,
+            "& .MuiDrawer-paper": {
+              width: sidebarWidth,
+              boxSizing: "border-box",
+              overflowX: "hidden",
+              transition: `width .28s ${EASE}`,
+              bgcolor: (t) => alpha(t.palette.surface.main, 0.7),
+              backdropFilter: "blur(16px)",
+            },
           }}
         >
           <Toolbar />
           <List sx={{ px: 1.5, py: 2 }}>
             {[...PAGES, { to: PROFILE, label: "Profile", icon: HomeOutlinedIcon }].map((p) => {
-              const active = pathname === p.to;
-              const Icon = active && p.activeIcon ? p.activeIcon : p.icon;
+              const active = section === p.to;
+              const Icon = active && "activeIcon" in p && p.activeIcon ? p.activeIcon : p.icon;
               return (
-                <ListItemButton
-                  key={p.to}
-                  component={NavLink}
-                  to={p.to}
-                  end
-                  sx={{
-                    borderRadius: 2,
-                    mb: 0.5,
-                    py: 1,
-                    color: active ? "text.primary" : "text.secondary",
-                    bgcolor: active ? "action.selected" : "transparent",
-                    "&:hover": { bgcolor: "action.hover" },
-                  }}
-                >
-                  <ListItemIcon sx={{ minWidth: 40, color: "inherit" }}>
-                    {p.to === PROFILE ? <UserAvatar size={24} /> : <Icon />}
-                  </ListItemIcon>
-                  <ListItemText primary={p.label} slotProps={{ primary: { fontWeight: active ? 700 : 500 } }} />
-                </ListItemButton>
+                <Tooltip key={p.to} title={collapsed ? p.label : ""} placement="right">
+                  <ListItemButton
+                    component={NavLink}
+                    to={p.to}
+                    end
+                    aria-label={p.label}
+                    sx={{
+                      height: 48,
+                      borderRadius: 999,
+                      mb: 0.5,
+                      px: 2, // fixed → the icon sits in the same spot expanded or collapsed
+                      color: active ? "surface.onContainer" : "text.primary",
+                      bgcolor: active ? "surface.container" : "transparent",
+                      transition: `background-color .2s`,
+                      "&:hover": { bgcolor: active ? "surface.container" : "action.hover" },
+                    }}
+                  >
+                    <ListItemIcon sx={{ minWidth: 40, color: "inherit" }}>
+                      {p.to === PROFILE ? <UserAvatar size={24} /> : <Icon />}
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={p.label}
+                      sx={{ opacity: collapsed ? 0 : 1, transition: `opacity .2s ${EASE}`, m: 0 }}
+                      slotProps={{ primary: { fontWeight: active ? 700 : 500, noWrap: true } }}
+                    />
+                  </ListItemButton>
+                </Tooltip>
               );
             })}
           </List>
@@ -217,6 +345,8 @@ export default function DashboardLayout() {
       <Box
         component="main"
         sx={{
+          position: "relative",
+          zIndex: 1,
           flexGrow: 1,
           minWidth: 0,
           px: { xs: 1.5, sm: 3 },
@@ -225,7 +355,8 @@ export default function DashboardLayout() {
         }}
       >
         <Toolbar sx={{ mt: "env(safe-area-inset-top)" }} />
-        <Box sx={{ maxWidth: 1100, mx: "auto" }}>
+        {/* most pages: a comfortable centred width · chat: full width (history sits right by the sidebar) */}
+        <Box sx={{ maxWidth: FULL_WIDTH.includes(section) ? "none" : 1100, mx: "auto" }}>
           <HeaderContext.Provider value={setHeader}>
             <Outlet />
           </HeaderContext.Provider>
@@ -242,8 +373,8 @@ export default function DashboardLayout() {
             right: 0,
             bottom: 0,
             zIndex: (t) => t.zIndex.appBar,
-            borderTop: 1,
-            borderColor: "divider",
+            bgcolor: (t) => alpha(t.palette.background.default, 0.72),
+            backdropFilter: "blur(16px) saturate(1.4)",
             pb: "env(safe-area-inset-bottom)",
           }}
         >
@@ -252,21 +383,39 @@ export default function DashboardLayout() {
             onChange={(_, to: string) => navigate(to)}
             sx={{
               height: BOTTOM_NAV_HEIGHT,
-              bgcolor: "background.paper",
-              "& .MuiBottomNavigationAction-root": { minWidth: 0, color: "text.secondary" },
+              bgcolor: "transparent",
+              "& .MuiBottomNavigationAction-root": { minWidth: 0, color: "text.secondary", gap: 0.25 },
               "& .Mui-selected": { color: "text.primary" },
-              "& .MuiBottomNavigationAction-label": { fontSize: 11, mt: 0.25 },
+              "& .MuiBottomNavigationAction-label": { fontSize: 11, fontWeight: 500 },
               "& .MuiBottomNavigationAction-label.Mui-selected": { fontSize: 11, fontWeight: 700 },
+              // Material 3: a soft pill behind the active tab's icon
+              "& .tab-pill": { width: 56, height: 30, borderRadius: 999, display: "flex", alignItems: "center", justifyContent: "center", transition: "background-color .2s" },
+              "& .Mui-selected .tab-pill": { bgcolor: "surface.container", color: "surface.onContainer" },
             }}
           >
             {PAGES.filter((p) => p.tab).map((p) => {
               const Icon = pathname === p.to && p.activeIcon ? p.activeIcon : p.icon;
-              return <BottomNavigationAction key={p.to} value={p.to} label={p.label === "AI Chat" ? "Chat" : p.label} icon={<Icon />} />;
+              return (
+                <BottomNavigationAction
+                  key={p.to}
+                  value={p.to}
+                  label={p.label === "AI Chat" ? "Chat" : p.label}
+                  icon={
+                    <span className="tab-pill">
+                      <Icon />
+                    </span>
+                  }
+                />
+              );
             })}
             <BottomNavigationAction
               value={PROFILE}
               label="Profile"
-              icon={<UserAvatar size={26} active={pathname === PROFILE} />}
+              icon={
+                <span className="tab-pill">
+                  <UserAvatar size={24} active={pathname === PROFILE} />
+                </span>
+              }
             />
           </BottomNavigation>
         </Paper>

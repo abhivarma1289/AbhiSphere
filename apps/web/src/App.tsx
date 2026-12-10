@@ -11,6 +11,7 @@ import DashboardLayout from "./layouts/DashboardLayout";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import TasksPage from "./features/tasks/pages/TasksPage";
 import NotesPage from "./features/notes/pages/NotesPage";
+import NoteEditorPage from "./features/notes/pages/NoteEditorPage";
 import MeetingsPage from "./features/meetings/pages/MeetingsPage";
 import ExpensesPage from "./features/expenses/pages/ExpensesPage";
 import AiAssistantPage from "./features/ai/pages/AiAssistantPage";
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="/dashboard" element={<HomePage />} />
               <Route path="/dashboard/tasks" element={<TasksPage />} />
               <Route path="/dashboard/notes" element={<NotesPage />} />
+              <Route path="/dashboard/notes/:id" element={<NoteEditorPage />} />
               <Route path="/dashboard/meetings" element={<MeetingsPage />} />
               <Route path="/dashboard/expenses" element={<ExpensesPage />} />
               <Route path="/dashboard/chat" element={<ChatPage />} />

@@ -1,59 +1,282 @@
-import { Link as RouterLink } from "react-router-dom";
-import { Box, Card, CardActionArea, CardContent, Typography } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
+import {
+  Box,
+  ButtonBase,
+  IconButton,
+  LinearProgress,
+  Snackbar,
+  Stack,
+  Typography,
+} from "@mui/material";
 import { getAuth } from "firebase/auth";
-import ChecklistIcon from "@mui/icons-material/Checklist";
-import StickyNote2Icon from "@mui/icons-material/StickyNote2";
-import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import ForumIcon from "@mui/icons-material/Forum";
-import EventNoteIcon from "@mui/icons-material/EventNote";
-import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import MicNoneOutlinedIcon from "@mui/icons-material/MicNoneOutlined";
+import GraphicEqIcon from "@mui/icons-material/GraphicEq";
+import KeyboardVoiceOutlinedIcon from "@mui/icons-material/KeyboardVoiceOutlined";
+import DocumentScannerOutlinedIcon from "@mui/icons-material/DocumentScannerOutlined";
+import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
+import AddTaskOutlinedIcon from "@mui/icons-material/AddTaskOutlined";
+import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
+import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
+import TranslateOutlinedIcon from "@mui/icons-material/TranslateOutlined";
+import { listNotes, uploadDocument } from "../notes/api";
+import type { Note } from "../notes/types";
+import VoiceRecorder from "../notes/components/VoiceRecorder";
 
-const TILES = [
-  { to: "/dashboard/chat", label: "AI Chat", hint: "Talk & remember", icon: ForumIcon },
-  { to: "/dashboard/ai", label: "AI Tools", hint: "Summarize, translate", icon: AutoAwesomeIcon },
-  { to: "/dashboard/notes", label: "Notes", hint: "Write & find", icon: StickyNote2Icon },
-  { to: "/dashboard/tasks", label: "Tasks", hint: "To-dos", icon: ChecklistIcon },
-  { to: "/dashboard/meetings", label: "Meetings", hint: "Coming soon", icon: EventNoteIcon },
-  { to: "/dashboard/expenses", label: "Expenses", hint: "Coming soon", icon: ReceiptLongIcon },
+/** Quick actions — the things you do most, one tap away. */
+const QUICK = [
+  { key: "voice", label: "Record a voice note", icon: KeyboardVoiceOutlinedIcon, color: "#f472b6" },
+  { key: "scan", label: "Scan a bill or document", icon: DocumentScannerOutlinedIcon, color: "#4f7bff" },
+  { key: "ask", label: "Ask about my notes", icon: AutoAwesomeOutlinedIcon, color: "#8b5cf6" },
+  { key: "task", label: "Add a task", icon: AddTaskOutlinedIcon, color: "#10b981" },
+] as const;
+
+const MORE = [
+  { to: "/dashboard/ai", label: "AI Tools", hint: "Summarize, translate, rewrite", icon: TranslateOutlinedIcon },
+  { to: "/dashboard/meetings", label: "Meetings", hint: "Coming soon", icon: EventNoteOutlinedIcon },
+  { to: "/dashboard/expenses", label: "Expenses", hint: "Coming soon", icon: ReceiptLongOutlinedIcon },
 ];
 
-/** Home: big tap targets — 2 per row on phones, more on wider screens. */
+function timeAgo(iso: string): string {
+  const mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} h ago`;
+  const days = Math.round(hrs / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
+
+/** 🏠 Home: a friendly greeting, one "Ask" bar, quick actions and your latest notes. */
 export default function HomePage() {
-  const name = getAuth().currentUser?.displayName?.split(" ")[0];
+  const navigate = useNavigate();
+  const user = getAuth().currentUser;
+  const name = (user?.displayName || user?.email?.split("@")[0] || "").split(/[ ._]/)[0];
+  const first = name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
+
+  const [recent, setRecent] = useState<Note[] | null>(null);
+  const [recorderOpen, setRecorderOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [toast, setToast] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  async function loadRecent() {
+    try {
+      const res = await listNotes();
+      setRecent(res.items.slice(0, 4));
+    } catch {
+      setRecent([]);
+    }
+  }
+  useEffect(() => {
+    void loadRecent();
+  }, []);
+
+  async function onFile(file?: File) {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const res = await uploadDocument(file);
+      setToast(`“${res.note.title}” added to your notes`);
+      void loadRecent();
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  function quick(key: (typeof QUICK)[number]["key"]) {
+    if (key === "voice") setRecorderOpen(true);
+    else if (key === "scan") fileRef.current?.click(); // phones: camera / photos / files
+    else if (key === "ask") navigate("/dashboard/chat?notes=1");
+    else navigate("/dashboard/tasks?new=1");
+  }
 
   return (
-    <Box sx={{ maxWidth: 900, mx: "auto" }}>
+    <Box sx={{ maxWidth: 760, mx: "auto", pt: { xs: 1, md: 3 } }}>
+      {/* greeting */}
       <Typography
-        variant="h4"
-        fontWeight={700}
-        sx={{ fontSize: { xs: "1.6rem", sm: "2.125rem" }, mb: 2 }}
+        component="h1"
+        sx={{ fontSize: { xs: 34, md: 44 }, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.15 }}
       >
-        {name ? `Hi ${name} 👋` : "Welcome 👋"}
+        <Box component="span" sx={{ background: (t) => t.palette.brand.gradient, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>
+          {first ? `Hello, ${first}` : "Hello"}
+        </Box>
+      </Typography>
+      <Typography
+        sx={{ fontSize: { xs: 34, md: 44 }, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.15, color: "text.disabled" }}
+      >
+        What's on your mind?
       </Typography>
 
+      {/* Ask bar → AI Chat */}
+      <Stack
+        direction="row"
+        alignItems="center"
+        sx={{ mt: 3, bgcolor: "surface.main", borderRadius: 999, pl: 2.5, pr: 0.75, py: 0.75, gap: 0.5 }}
+      >
+        <ButtonBase
+          onClick={() => navigate("/dashboard/chat")}
+          sx={{ flex: 1, justifyContent: "flex-start", py: 1.25, color: "text.secondary", fontSize: 16, borderRadius: 999 }}
+        >
+          Ask AbhiSphere
+        </ButtonBase>
+        <IconButton aria-label="dictate a question" onClick={() => navigate("/dashboard/chat?dictate=1")}>
+          <MicNoneOutlinedIcon />
+        </IconButton>
+        <IconButton
+          aria-label="voice conversation"
+          onClick={() => navigate("/dashboard/chat?voice=1")}
+          sx={{ width: 44, height: 44, bgcolor: "text.primary", color: "background.default", "&:hover": { bgcolor: "text.secondary" } }}
+        >
+          <GraphicEqIcon />
+        </IconButton>
+      </Stack>
+
+      {/* quick actions — swipe sideways on phones */}
       <Box
         sx={{
           display: "grid",
-          gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)" },
-          gap: { xs: 1.5, sm: 2 },
+          gridAutoFlow: { xs: "column", sm: "initial" },
+          gridAutoColumns: { xs: "42%", sm: "initial" },
+          gridTemplateColumns: { sm: "repeat(4, 1fr)" },
+          gap: 1.25,
+          mt: 2.5,
+          mx: { xs: -1.5, sm: 0 },
+          px: { xs: 1.5, sm: 0 },
+          overflowX: { xs: "auto", sm: "visible" },
+          scrollSnapType: "x mandatory",
+          scrollbarWidth: "none",
+          "&::-webkit-scrollbar": { display: "none" },
         }}
       >
-        {TILES.map(({ to, label, hint, icon: Icon }) => (
-          <Card key={to} variant="outlined">
-            <CardActionArea component={RouterLink} to={to} sx={{ height: "100%" }}>
-              <CardContent sx={{ minHeight: { xs: 110, sm: 130 } }}>
-                <Icon color="primary" sx={{ fontSize: 32 }} />
-                <Typography variant="subtitle1" fontWeight={600} sx={{ mt: 1 }}>
-                  {label}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {hint}
-                </Typography>
-              </CardContent>
-            </CardActionArea>
-          </Card>
+        {QUICK.map((q) => (
+          <ButtonBase
+            key={q.key}
+            onClick={() => quick(q.key)}
+            disabled={q.key === "scan" && uploading}
+            sx={{
+              scrollSnapAlign: "start",
+              height: 120,
+              borderRadius: 5,
+              bgcolor: "surface.main",
+              p: 1.75,
+              flexDirection: "column",
+              alignItems: "stretch",
+              justifyContent: "space-between",
+              textAlign: "left",
+              transition: "transform .15s, background-color .2s",
+              "&:active": { transform: "scale(.97)" },
+              "&:hover": { bgcolor: "surface.high" },
+            }}
+          >
+            <Typography sx={{ fontSize: 14, fontWeight: 500, lineHeight: 1.3 }}>{q.label}</Typography>
+            <Box
+              sx={{
+                alignSelf: "flex-end",
+                width: 36,
+                height: 36,
+                borderRadius: "50%",
+                bgcolor: "background.default",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <q.icon sx={{ fontSize: 20, color: q.color }} />
+            </Box>
+          </ButtonBase>
         ))}
       </Box>
+      {uploading && <LinearProgress sx={{ mt: 1.5 }} />}
+
+      {/* recent notes */}
+      <Stack direction="row" alignItems="center" sx={{ mt: 4, mb: 1.25, px: 0.5 }}>
+        <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 15 }}>Recent</Typography>
+        <ButtonBase component={RouterLink} to="/dashboard/notes" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
+          See all
+        </ButtonBase>
+      </Stack>
+      <Stack spacing={1}>
+        {recent === null &&
+          [0, 1, 2].map((i) => <Box key={i} sx={{ height: 64, borderRadius: 4, bgcolor: "surface.main", opacity: 0.6 }} />)}
+        {recent?.length === 0 && (
+          <Typography color="text.secondary" sx={{ px: 0.5, fontSize: 14 }}>
+            Nothing yet — record a voice note or scan a bill to get started.
+          </Typography>
+        )}
+        {recent?.map((n) => {
+          const Icon = n.source?.kind === "voice" ? KeyboardVoiceOutlinedIcon : n.source ? DescriptionOutlinedIcon : StickyNote2OutlinedIcon;
+          return (
+            <ButtonBase
+              key={n._id}
+              onClick={() => navigate(`/dashboard/notes/${n._id}`)}
+              sx={{ borderRadius: 4, bgcolor: "surface.main", px: 1.75, py: 1.5, gap: 1.5, justifyContent: "flex-start", textAlign: "left", "&:hover": { bgcolor: "surface.high" } }}
+            >
+              <Box sx={{ width: 38, height: 38, flexShrink: 0, borderRadius: 3, bgcolor: "surface.high", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <Icon sx={{ fontSize: 20, color: "text.secondary" }} />
+              </Box>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography noWrap sx={{ fontSize: 15, fontWeight: 500 }}>
+                  {n.title}
+                </Typography>
+                <Typography noWrap sx={{ fontSize: 13, color: "text.secondary" }}>
+                  {timeAgo(n.updatedAt)} · {n.content.replace(/\s+/g, " ").slice(0, 80) || "Empty note"}
+                </Typography>
+              </Box>
+            </ButtonBase>
+          );
+        })}
+      </Stack>
+
+      {/* more */}
+      <Typography sx={{ mt: 4, mb: 1.25, px: 0.5, fontWeight: 600, fontSize: 15 }}>More</Typography>
+      <Stack sx={{ bgcolor: "surface.main", borderRadius: 5, overflow: "hidden", mb: 2 }}>
+        {MORE.map((m, i) => (
+          <ButtonBase
+            key={m.to}
+            component={RouterLink}
+            to={m.to}
+            sx={{ px: 2, py: 1.5, gap: 1.5, justifyContent: "flex-start", borderTop: i ? 1 : 0, borderColor: "divider", "&:hover": { bgcolor: "surface.high" } }}
+          >
+            <m.icon sx={{ color: "text.secondary" }} />
+            <Box sx={{ flex: 1, textAlign: "left" }}>
+              <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{m.label}</Typography>
+              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{m.hint}</Typography>
+            </Box>
+            <ChevronRightIcon sx={{ color: "text.disabled" }} />
+          </ButtonBase>
+        ))}
+      </Stack>
+
+      <input
+        ref={fileRef}
+        type="file"
+        hidden
+        accept=".pdf,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,.heic,.heif,image/*,application/pdf"
+        onChange={(e) => void onFile(e.target.files?.[0])}
+      />
+      <VoiceRecorder
+        open={recorderOpen}
+        onClose={() => setRecorderOpen(false)}
+        onSaved={(note) => {
+          setToast(`🎤 “${note.title}” saved`);
+          void loadRecent();
+        }}
+      />
+      <Snackbar
+        open={!!toast}
+        autoHideDuration={4000}
+        onClose={() => setToast("")}
+        message={toast}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: "calc(16px + var(--bottom-nav, 0px)) !important", md: 24 } }}
+      />
     </Box>
   );
 }

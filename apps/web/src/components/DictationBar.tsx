@@ -14,7 +14,7 @@ type Props = {
 };
 
 /**
- * 🎤 ChatGPT-style dictation bar: ✕ · scrolling live waves · ✓
+ * 🎤 The app's ONE dictation look (chat box, notes search…): ✕ · scrolling live waves · ✓
  * The waves move right→left; they jump up while you're talking and go flat when you pause.
  */
 export default function DictationBar({ talking, onCancel, onDone }: Props) {
