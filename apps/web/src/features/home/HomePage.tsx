@@ -25,6 +25,7 @@ import TranslateOutlinedIcon from "@mui/icons-material/TranslateOutlined";
 import { listNotes, uploadDocument } from "../notes/api";
 import type { Note } from "../notes/types";
 import VoiceRecorder from "../notes/components/VoiceRecorder";
+import { APP_NAME } from "../../config/brand";
 
 /** Quick actions — the things you do most, one tap away. */
 const QUICK = [
@@ -124,7 +125,7 @@ export default function HomePage() {
           onClick={() => navigate("/dashboard/chat")}
           sx={{ flex: 1, justifyContent: "flex-start", py: 1.25, color: "text.secondary", fontSize: 16, borderRadius: 999 }}
         >
-          Ask AbhiSphere
+          Ask {APP_NAME}
         </ButtonBase>
         <IconButton aria-label="dictate a question" onClick={() => navigate("/dashboard/chat?dictate=1")}>
           <MicNoneOutlinedIcon />

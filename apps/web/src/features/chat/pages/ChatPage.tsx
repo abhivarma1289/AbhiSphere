@@ -49,6 +49,7 @@ import HistoryIcon from "@mui/icons-material/History";
 import MicNoneOutlinedIcon from "@mui/icons-material/MicNoneOutlined";
 import DictationBar from "../../../components/DictationBar";
 import { useDictation } from "../../voice/useDictation";
+import { APP_NAME } from "../../../config/brand";
 
 /** Messages, header and composer share one centred column → their edges line up. */
 const COLUMN = 800;
@@ -662,7 +663,7 @@ export default function ChatPage() {
                 fullWidth
                 multiline
                 maxRows={6}
-                placeholder="Ask AbhiSphere…"
+                placeholder={`Ask ${APP_NAME}…`}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -706,7 +707,7 @@ export default function ChatPage() {
                     <ArrowUpwardIcon />
                   </IconButton>
                 ) : (
-                  <Tooltip title="Talk with AbhiSphere">
+                  <Tooltip title={`Talk with ${APP_NAME}`}>
                     <IconButton aria-label="start voice conversation" onClick={startVoiceMode} sx={roundButton}>
                       <GraphicEqIcon />
                     </IconButton>

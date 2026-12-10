@@ -28,7 +28,7 @@ const RAG_LIMIT = 3;
 const HISTORY_LIMIT = 20;
 
 const SYSTEM_PROMPT =
-  "You are AbhiSphere's personal assistant. Be friendly, clear and concise. " +
+  "You are AuraOrbit's personal assistant. Be friendly, clear and concise. " +
   'Use markdown (lists, bold) when it helps readability.';
 
 /** Extra rules when "Use my notes" is ON — same rules as playground 10. */

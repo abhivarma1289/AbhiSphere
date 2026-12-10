@@ -2,7 +2,7 @@ import { createTheme, alpha } from "@mui/material";
 import type { Theme } from "@mui/material";
 
 /**
- * AbhiSphere design system (inspired by modern AI apps, not a copy):
+ * AuraOrbit design system (inspired by modern AI apps, not a copy):
  * soft "surfaces" instead of borders, pill shapes, calm grey text,
  * and ONE signature gradient used only for special things (logo, greeting, avatar).
  *

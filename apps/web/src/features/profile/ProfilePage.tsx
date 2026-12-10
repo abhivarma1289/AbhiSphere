@@ -21,6 +21,7 @@ import { useAppTheme } from "../../theme/ThemeProvider";
 import type { ThemePreference } from "../../theme/ThemeProvider";
 import { ACCENTS, type Accent } from "../../theme/themes";
 import { SPEECH_LANGS, useSpeechLang } from "../voice/speech-langs";
+import { APP_NAME } from "../../config/brand";
 
 /** Light / Dark / Auto, each shown as a tiny preview of the app. */
 const THEMES: { pref: ThemePreference; label: string; bg: string; card: string; split?: boolean }[] = [
@@ -193,7 +194,7 @@ export default function ProfilePage() {
       </Button>
 
       <Typography variant="caption" color="text.secondary" align="center">
-        AbhiSphere · your personal life vault
+        {APP_NAME} · your personal life vault
       </Typography>
 
       <Dialog open={confirmLogout} onClose={() => setConfirmLogout(false)}>

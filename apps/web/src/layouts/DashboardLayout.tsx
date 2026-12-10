@@ -36,6 +36,8 @@ import { useState } from "react";
 import { getAuth } from "firebase/auth";
 import { HeaderContext, type HeaderConfig } from "./header";
 import AmbientBackground from "../theme/ambient";
+import BrandLogo from "../components/BrandLogo";
+import { APP_NAME } from "../config/brand";
 import { alpha } from "@mui/material/styles";
 
 const SIDEBAR_WIDTH = 232;
@@ -68,29 +70,7 @@ const FULL_WIDTH = ["/dashboard/chat"];
 
 function titleFor(path: string): string {
   if (path === PROFILE) return "Profile";
-  return PAGES.find((p) => p.to === path)?.label ?? "AbhiSphere";
-}
-
-/** AbhiSphere's own mark: a small glowing sphere (same idea as the voice orb) */
-function BrandMark({ size = 22 }: { size?: number }) {
-  // monochrome sphere: black in light mode, white in dark mode — a soft highlight makes it 3D
-  return (
-    <Box
-      component="span"
-      aria-hidden
-      sx={{
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        flexShrink: 0,
-        bgcolor: "text.primary",
-        backgroundImage: (t) =>
-          t.palette.mode === "dark"
-            ? "radial-gradient(circle at 35% 30%, #ffffff 0%, #e8e8e8 45%, #9a9a9a 100%)"
-            : "radial-gradient(circle at 35% 30%, #5a5a5a 0%, #1f1f1f 50%, #000000 100%)",
-      }}
-    />
-  );
+  return PAGES.find((p) => p.to === path)?.label ?? APP_NAME;
 }
 
 /** The signed-in user's photo, or the first letter of their name/email. */
@@ -203,7 +183,7 @@ export default function DashboardLayout() {
                 {header.title ??
                   (pathname === "/dashboard" ? (
                     <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
-                      <BrandMark /> AbhiSphere
+                      <BrandLogo size={26} /> {APP_NAME}
                     </Box>
                   ) : (
                     titleFor(section)
@@ -241,7 +221,7 @@ export default function DashboardLayout() {
                     }}
                   >
                     <Box component="span" className="logo" sx={{ display: "flex" }}>
-                      <BrandMark size={26} />
+                      <BrandLogo size={30} />
                     </Box>
                     <ViewSidebarOutlinedIcon
                       className="dock"
@@ -267,7 +247,7 @@ export default function DashboardLayout() {
                     pointerEvents: collapsed ? "none" : "auto",
                   }}
                 >
-                  AbhiSphere
+                  {APP_NAME}
                 </Typography>
               </Box>
               <Typography variant="subtitle1" fontWeight={600} color="text.secondary" noWrap sx={{ flex: 1 }}>

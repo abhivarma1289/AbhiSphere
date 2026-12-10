@@ -3,8 +3,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 export function setupSwagger(app: INestApplication) {
   const config = new DocumentBuilder()
-    .setTitle('AbhiSphere API')
-    .setDescription('API docs for AbhiSphere (MVP)')
+    .setTitle('AuraOrbit API')
+    .setDescription('API docs for AuraOrbit (MVP)')
     .setVersion('1.0.0')
     .addBearerAuth(
       {

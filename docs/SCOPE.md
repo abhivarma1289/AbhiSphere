@@ -38,7 +38,7 @@
 
 | # | Feature | Notes |
 |---|---|---|
-| N1 | **Rename + new icon** | AbhiSphere → *LifeVault / lifevault.ai* (name TBD) · letter mark **L or A** (TBD) on the monochrome sphere |
+| N1 | **Rename + new icon** ✅ | → **AuraOrbit**, planet logo with an open “A” (2026-12-10) |
 | N2 | **Installable app (PWA)** | Home-screen icon, full-screen, required for push notifications |
 | N3 | **Home landing animation** | Greeting → Ask bar → cards, staggered, < 1s, first load only |
 | N4 | **Merge Tasks into Notes ("Vault")** | One list with filters (Notes · Tasks · Voice · Documents) · any note can get a due time ⏰ + ✓ · "Today" view on Home |
@@ -56,7 +56,7 @@ Each wave ends with something you can **use on your phone**. AI parts stay in le
 | Wave | Goal | What's in it | Priority |
 |---|---|---|---|
 | **0. Quick safety** ✅ | Close a risk | Remove `window.getToken` debug helper — **done 2026-12-10** | **P1** |
-| **1. Identity & feel** | Looks and feels like a real app | N1 rename + icon · N2 PWA · N3 Home animation · polish Tasks / AI Tools / Login · N7 sound effects · N10 voice picker (device voices) | **P1** |
+| **1. Identity & feel** | Looks and feels like a real app | ~~N1 rename + icon~~ ✅ · N2 PWA · N3 Home animation · polish Tasks / AI Tools / Login · N7 sound effects · N10 voice picker (device voices) | **P1** |
 | **2. One Vault** | Notes and tasks in one place | N4 merge (due time + ✓ on any note) · Today view · task filters (Today / Week / Overdue) | **P1** |
 | **3. AI knows & acts** *(L4)* | Ask and act across the whole app | N5 app-wide index · **tool calling**: "remind me to pay rent on Friday" creates it, with confirm · Expenses CRUD (so the AI can track spending) · structured output · AI chat titles | **P1** |
 | **4. Go live** | Works outside home Wi-Fi | Auth guard, env validation, Helmet + rate limits, AI cost logging · CI · **deploy** (Atlas + Render + Vercel) · real domain | **P1** |
@@ -98,7 +98,7 @@ tasks, meetings, expenses, notes, AI writing help, a secure vault, reminders, an
 
 | # | Topic | Decision |
 |---|---|---|
-| D1 | Name | **AbhiSphere** for now → rename to **LifeVault / lifevault.ai** planned (N1, name TBD). Display name lives in one constant, easy to rename. |
+| D1 | Name | **AuraOrbit** (short: *Aura*) — decided 2026-12-10, was AbhiSphere. Lives in one constant (`apps/web/src/config/brand.ts`). Logo: a planet (sphere + orbit ring + violet moon) with an open “Λ” — the ring is its crossbar; app icon = white planet on black. Repo/folder names unchanged. |
 | D2 | Login methods | **Email/password + Google + Microsoft** SSO (Firebase). |
 | D3 | Reminders in MVP | **In-app** reminders + push notifications + daily alarm. **WhatsApp/SMS, AI phone calls, email = later** (N6, waves 5–6). |
 | D4 | Dashboard journal widget | **Removed from MVP** (Journal is Phase 2). |

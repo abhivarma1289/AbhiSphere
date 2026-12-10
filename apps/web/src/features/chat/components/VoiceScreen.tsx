@@ -4,6 +4,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
 import { useBackButton } from "../../../lib/useBackButton";
+import { APP_NAME } from "../../../config/brand";
 
 export type VoicePhase = "idle" | "listening" | "thinking" | "speaking";
 
@@ -76,7 +77,7 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, useNo
     }
   }, [aiCaption, phase]);
 
-  const who = phase === "listening" ? "You" : phase === "speaking" ? "AbhiSphere" : "";
+  const who = phase === "listening" ? "You" : phase === "speaking" ? APP_NAME : "";
   const fade = "background-color 1s ease, background 1s ease, box-shadow 1s ease";
 
   return (
