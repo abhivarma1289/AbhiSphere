@@ -10,10 +10,15 @@ import { NotesModule } from './notes/notes.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { createValidationPipe } from './common/validation';
 import { AiModule } from './ai/ai.module';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
+import { UserThrottlerGuard } from './common/user-throttler.guard';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    // 🔒 rate limit: 120 requests / minute per user overall (AI routes have stricter limits)
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     MongooseModule.forRoot(process.env.MONGO_URI as string),
     AiModule,
     AuthModule,
@@ -23,6 +28,7 @@ import { AiModule } from './ai/ai.module';
   ],
   controllers: [AppController],
   providers: [
+    { provide: APP_GUARD, useClass: UserThrottlerGuard },
     AppService,
     // Global validation for every route.
     // Registered here (not in main.ts) so tests that build the module get it too.

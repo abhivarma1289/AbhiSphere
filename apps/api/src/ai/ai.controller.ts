@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, Logger, Post, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -10,6 +11,8 @@ import { ERROR_MAP } from './ai-error.filter';
 
 @ApiTags('ai')
 @ApiBearerAuth('firebase')
+// 🔒 AI calls cost quota → max 30 per minute per user
+@Throttle({ default: { limit: 30, ttl: 60_000 } })
 @Controller('ai')
 export class AiController {
   private readonly logger = new Logger('AI');

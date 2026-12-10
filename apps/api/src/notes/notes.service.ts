@@ -227,8 +227,9 @@ export function rrfMerge(lists: SearchHit[][], limit: number): SearchHit[] {
     .map(({ hit, score }) => ({ ...hit, score }));
 }
 
-function textForEmbedding(title: string, content: string): string {
-  return `${title}\n${content}`.trim();
+/** What gets indexed for search: the title + the text (so a title word is findable too). */
+function indexText(title: string, content: string): string {
+  return `${title}\n\n${content}`.trim();
 }
 
 @Injectable()
@@ -251,23 +252,34 @@ export class NotesService implements OnModuleInit {
    * Must NEVER crash startup — if it fails, CRUD still works, only search won't.
    */
   async onModuleInit() {
-    // Same index for notes AND for document chunks (both have embedding + userId).
-    await this.ensureVectorIndex(this.noteModel.collection, VECTOR_INDEX);
+    // ONE search index for EVERYTHING: every note (typed, task, voice, document) is stored
+    // as chunks → search needs just 2 indexes (vector + keyword) — fits Atlas free tier (max 3).
     await this.ensureVectorIndex(
       this.chunkModel.collection,
       CHUNK_VECTOR_INDEX,
     );
-    // Keyword indexes for hybrid search
-    await this.ensureKeywordIndex(this.noteModel.collection, KEYWORD_INDEX, {
-      title: { type: 'string' },
-      content: { type: 'string' },
-      userId: { type: 'token' }, // token = exact value, used for the 🔒 user filter
-    });
     await this.ensureKeywordIndex(
       this.chunkModel.collection,
       CHUNK_KEYWORD_INDEX,
-      { text: { type: 'string' }, userId: { type: 'token' } },
+      { text: { type: 'string' }, userId: { type: 'token' } }, // token = exact value → 🔒 user filter
     );
+    // the old whole-note indexes aren't used anymore → free their slots
+    await this.dropSearchIndex(this.noteModel.collection, VECTOR_INDEX);
+    await this.dropSearchIndex(this.noteModel.collection, KEYWORD_INDEX);
+  }
+
+  /** Remove a search index if it exists (never crashes startup). */
+  private async dropSearchIndex(col: Collection, name: string) {
+    try {
+      const existing = await col.listSearchIndexes(name).toArray();
+      if (existing.length === 0) return;
+      await col.dropSearchIndex(name);
+      this.logger.log(`Dropped unused search index "${name}".`);
+    } catch (error) {
+      this.logger.warn(
+        `Could not drop search index "${name}": ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /** Atlas Search (keyword) index with our analyzer: "skills"≈"skill", drops "what/are/my". */
@@ -350,9 +362,12 @@ export class NotesService implements OnModuleInit {
       ...(dto.todo ? { todo: toTodo(dto.todo) } : {}),
     });
 
-    await this.embedAndStore(note._id.toString(), note.title, note.content);
-
-    // `note` is the object from BEFORE the update, so the vector never goes to the browser.
+    // searchable like everything else: title + text → chunks → embeddings
+    await this.replaceChunks(
+      userId,
+      note._id.toString(),
+      indexText(note.title, note.content),
+    );
     return note;
   }
 
@@ -435,12 +450,14 @@ export class NotesService implements OnModuleInit {
     // Re-embed ONLY if the text changed. Pin/tag changes don't change the meaning,
     // so they'd just waste a request. Use `doc` (after the update) — the request may
     // contain only the title, but the report card needs BOTH current title and content.
+    // Re-index ONLY if the text changed (pin / tag / tick don't change the meaning)
     const textChanged = dto.title !== undefined || dto.content !== undefined;
-    if (textChanged && doc.source) {
-      // uploaded document: its chunks describe the OLD text → replace them
-      await this.replaceChunks(userId, doc._id.toString(), doc.content);
-    } else if (textChanged) {
-      await this.embedAndStore(doc._id.toString(), doc.title, doc.content);
+    if (textChanged) {
+      await this.replaceChunks(
+        userId,
+        doc._id.toString(),
+        indexText(doc.title, doc.content),
+      );
     }
 
     return doc;
@@ -457,64 +474,28 @@ export class NotesService implements OnModuleInit {
     //    AI errors bubble up → AiErrorFilter → 429/503.
     const [queryVector] = await this.embeddings.embed([q]);
 
-    // 2) Four searches at the same time (Promise.all = in parallel)
-    const [vecNotes, vecChunks, kwNotes, kwChunks] = await Promise.all([
-      this.searchNoteVectors(userId, queryVector, limit),
+    // 2) Two searches on the ONE chunk index, at the same time (Promise.all = in parallel)
+    const [vecChunks, kwChunks] = await Promise.all([
       this.searchChunks(userId, queryVector, limit),
-      this.searchNoteKeywords(userId, q, limit),
       this.searchChunkKeywords(userId, q, limit),
     ]);
 
     // 3) Two RANKED lists (best first), each mixing notes + documents (best part per doc).
     //    Vector list keeps the MIN_SCORE cut-off; the keyword list only has items that
     //    CONTAIN the words, so it needs no cut-off.
-    const vectorList = [
-      ...vecNotes.filter((r) => r.score >= MIN_SCORE),
-      ...(await this.chunkHitsToNotes(
+    const vectorList = (
+      await this.chunkHitsToNotes(
         userId,
         vecChunks.filter((c) => c.score >= MIN_SCORE),
-      )),
-    ].sort((a, b) => b.score - a.score);
+      )
+    ).sort((a, b) => b.score - a.score);
 
-    const keywordList = [
-      ...kwNotes,
-      ...(await this.chunkHitsToNotes(userId, kwChunks)),
-    ].sort((a, b) => b.score - a.score);
+    const keywordList = (await this.chunkHitsToNotes(userId, kwChunks)).sort(
+      (a, b) => b.score - a.score,
+    );
 
     // 4) Merge the two lists by RANK (their scores are on different scales)
     return { items: rrfMerge([vectorList, keywordList], limit) };
-  }
-
-  /** Keyword search on whole notes (title + content). */
-  private searchNoteKeywords(userId: string, q: string, limit: number) {
-    return this.noteModel.aggregate<SearchHit>([
-      {
-        $search: {
-          index: KEYWORD_INDEX,
-          compound: {
-            must: [{ text: { query: q, path: ['title', 'content'] } }],
-            filter: [{ equals: { path: 'userId', value: userId } }], // 🔒
-          },
-        },
-      },
-      // uploaded documents are searched through their CHUNKS (below) — skip the
-      // whole-document note here, or RAG would get the entire file as one source
-      { $match: { source: { $exists: false } } },
-      { $limit: limit },
-      {
-        $project: {
-          title: 1,
-          content: 1,
-          tags: 1,
-          pinned: 1,
-          source: 1,
-          todo: 1,
-          createdAt: 1,
-          updatedAt: 1,
-          score: { $meta: 'searchScore' },
-        },
-      },
-    ]);
   }
 
   /** Keyword search inside document chunks. */
@@ -541,42 +522,9 @@ export class NotesService implements OnModuleInit {
     ]);
   }
 
-  /** Your L2 search on whole notes (unchanged, just moved into its own method). */
-  private searchNoteVectors(
-    userId: string,
-    queryVector: number[],
-    limit: number,
-  ) {
-    return this.noteModel.aggregate<SearchHit>([
-      {
-        $vectorSearch: {
-          index: VECTOR_INDEX,
-          path: 'embedding',
-          queryVector,
-          numCandidates: limit * 10, // look at 10x more than we return → better quality
-          limit,
-          filter: { userId }, // 🔒 ONLY my notes. userId comes from the verified token.
-        },
-      },
-      {
-        // aggregate() ignores select:false → list fields explicitly, WITHOUT `embedding`.
-        $project: {
-          title: 1,
-          content: 1,
-          tags: 1,
-          pinned: 1,
-          todo: 1,
-          createdAt: 1,
-          updatedAt: 1,
-          score: { $meta: 'vectorSearchScore' },
-        },
-      },
-    ]);
-  }
-
   /**
-   * 🧠 YOUR PART — search inside uploaded documents.
-   * Same $vectorSearch as your notes search, but on the CHUNKS collection.
+   * 🧠 YOUR PART — vector search on the CHUNKS collection.
+   * (Since the deploy refactor, EVERY note lives here as chunks — typed, tasks, voice, documents.)
    */
   private async searchChunks(
     userId: string,
@@ -621,16 +569,18 @@ export class NotesService implements OnModuleInit {
 
     const notes = await this.noteModel
       .find({ userId, _id: { $in: [...best.keys()] } }) // 🔒 userId again: never trust ids alone
-      .select('title tags pinned source todo createdAt updatedAt') // todo: a voice note can be a task too
-      .lean<Omit<SearchHit, 'content' | 'score' | 'chunkIndex'>[]>();
+      .select('title content tags pinned source todo createdAt updatedAt') // todo: any note can be a task
+      .lean<Omit<SearchHit, 'score' | 'chunkIndex'>[]>();
 
     return notes.map((n) => {
       const hit = best.get(String(n._id))!;
+      // a short typed note / task → its whole text · a document, voice note or long note → the matching part
+      const whole = !n.source && n.content.length <= 2000;
       return {
         ...n,
-        content: hit.text,
+        content: whole ? n.content : hit.text,
         score: hit.score,
-        chunkIndex: hit.index,
+        chunkIndex: whole ? undefined : hit.index,
       };
     });
   }
@@ -649,60 +599,42 @@ export class NotesService implements OnModuleInit {
   }
 
   /**
-   * Gives report cards to MY notes that don't have one (or were made by another model).
-   * Embeds in batches of BATCH_SIZE — one request per batch, one DB round-trip per batch.
+   * Makes sure EVERY one of my notes is searchable: notes without chunks (or made with an
+   * older embedding model) get indexed. Run after moving the data to Atlas, or anytime.
    */
   async backfillEmbeddings(
     userId: string,
   ): Promise<{ embedded: number; failed: number }> {
-    // $ne also matches notes where the field is missing → covers "never embedded" AND "old model"
+    const indexed = new Set(
+      (
+        await this.chunkModel.distinct('noteId', {
+          userId,
+          embeddingModel: this.embeddings.model,
+        })
+      ).map(String),
+    );
     const notes = await this.noteModel
-      .find({
-        userId,
-        embeddingModel: { $ne: this.embeddings.model },
-        source: { $exists: false }, // uploaded documents use chunks, not a note embedding
-      })
+      .find({ userId })
       .select('title content')
       .lean();
-
-    if (notes.length === 0) return { embedded: 0, failed: 0 };
-
     let embedded = 0;
     let failed = 0;
-
-    for (let i = 0; i < notes.length; i += BATCH_SIZE) {
-      const batch = notes.slice(i, i + BATCH_SIZE);
-      try {
-        // ONE embed call for the whole batch; vectors[j] belongs to batch[j]
-        const vectors = await this.embeddings.embed(
-          batch.map((n) => textForEmbedding(n.title, n.content)),
-        );
-        // ONE database round-trip for the whole batch
-        await this.noteModel.bulkWrite(
-          batch.map((n, j) => ({
-            updateOne: {
-              filter: { _id: n._id },
-              update: {
-                $set: {
-                  embedding: vectors[j],
-                  embeddingModel: this.embeddings.model,
-                },
-              },
-            },
-          })),
-        );
-        embedded += batch.length;
-      } catch (error) {
-        // count it, log it (ids only), and CONTINUE with the next batch
-        failed += batch.length;
-        this.logger.warn(
-          `Embedding failed for batch starting with note ${batch[0]._id.toString()}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
+    for (const n of notes) {
+      const id = n._id.toString();
+      if (indexed.has(id)) continue;
+      const r = await this.replaceChunks(
+        userId,
+        id,
+        indexText(n.title, n.content),
+      );
+      if (r.embedded) embedded++;
+      else failed++;
     }
-
+    // the old whole-note vectors aren't used anymore → free the space
+    await this.noteModel.updateMany(
+      { userId, embedding: { $exists: true } },
+      { $unset: { embedding: 1 } },
+    );
     return { embedded, failed };
   }
 
@@ -743,7 +675,11 @@ export class NotesService implements OnModuleInit {
             : {}),
         },
       });
-      await this.embedAndStore(note._id.toString(), note.title, note.content); // searchable like any note
+      await this.replaceChunks(
+        userId,
+        note._id.toString(),
+        indexText(note.title, note.content),
+      ); // searchable like any note
       await this.taskModel.updateOne(
         { _id: t._id, userId },
         { $set: { movedToNoteId: note._id.toString() } },
@@ -849,7 +785,7 @@ export class NotesService implements OnModuleInit {
     const result = await this.replaceChunks(
       userId,
       note._id.toString(),
-      data.content,
+      indexText(data.title, data.content),
     );
     return { note, ...result };
   }
@@ -907,16 +843,11 @@ export class NotesService implements OnModuleInit {
     };
   }
 
-  /** Retry indexing a document (e.g. after a 429 rate limit). */
+  /** Retry indexing a note or document (e.g. after a 429 rate limit). */
   async reindexDocument(userId: string, id: string) {
     const note = await this.noteModel.findOne({ _id: id, userId }).lean();
     if (!note) throw new NotFoundException('Note not found');
-    if (!note.source) {
-      throw new BadRequestException(
-        'Only uploaded documents can be re-indexed.',
-      );
-    }
-    return this.replaceChunks(userId, id, note.content);
+    return this.replaceChunks(userId, id, indexText(note.title, note.content));
   }
 
   /**
@@ -953,26 +884,5 @@ export class NotesService implements OnModuleInit {
     }
 
     return pieces.length;
-  }
-
-  /**
-   * Shared by create() and update(): make the note's report card and save it.
-   * Best-effort — if AI fails, the note itself is already saved; we just log it
-   * (by id only, never the private text) and search won't find it until a backfill.
-   */
-  private async embedAndStore(noteId: string, title: string, content: string) {
-    try {
-      const [vector] = await this.embeddings.embed([
-        textForEmbedding(title, content),
-      ]);
-      await this.noteModel.updateOne(
-        { _id: noteId },
-        { $set: { embedding: vector, embeddingModel: this.embeddings.model } },
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Embedding failed for note ${noteId}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
   }
 }

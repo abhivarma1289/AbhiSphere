@@ -16,3 +16,6 @@ apps/api/playground/samples/
 
 # macOS
 .DS_Store
+
+# Firebase CLI cache
+.firebase/

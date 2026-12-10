@@ -1,6 +1,9 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import helmet from 'helmet';
 import { setupSwagger } from './swagger';
+import { validateEnv } from './common/env';
 
 function parseOrigins(list?: string) {
   return (list ?? '')
@@ -10,7 +13,21 @@ function parseOrigins(list?: string) {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  validateEnv(); // missing settings → a clear error now, not a crash later
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const production = process.env.NODE_ENV === 'production';
+
+  // 🔒 security headers (no CSP: this is a JSON API, not web pages)
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' }, // the web app (other domain) may load files
+    }),
+  );
+  // Cloud Run sits behind Google's proxy → trust it, so we see the real client IP
+  app.set('trust proxy', 1);
+  // long notes / documents can be edited (default limit is only 100 KB)
+  app.useBodyParser('json', { limit: '2mb' });
 
   // CORS
   const allowed = parseOrigins(process.env.CORS_ORIGIN) ?? [];
@@ -26,11 +43,13 @@ async function bootstrap() {
     optionsSuccessStatus: 204,
   });
 
-  // Swagger
-  setupSwagger(app);
+  // API docs: on your computer only (hidden in production)
+  if (!production || process.env.SWAGGER === 'on') setupSwagger(app);
 
   const port = Number(process.env.PORT ?? 8080);
-  await app.listen(port);
-  console.log(`API listening on http://localhost:${port}  |  Docs: /docs`);
+  await app.listen(port, '0.0.0.0'); // 0.0.0.0 = reachable inside a container
+  console.log(
+    `API listening on port ${port}${production ? '' : '  |  Docs: /docs'}`,
+  );
 }
-bootstrap();
+void bootstrap();

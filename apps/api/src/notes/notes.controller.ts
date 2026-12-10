@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import {
   Body,
   Controller,
@@ -43,6 +44,8 @@ export class NotesController {
    * Upload a document (PDF, DOCX, TXT, MD, or a photo/scan: JPG, PNG, WEBP, HEIC) → saved as a note + searchable chunks.
    * multipart/form-data with a field named "file". Max 10 MB.
    */
+  // 🔒 upload = OCR + many embeddings → max 10 per minute per user
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('upload')
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -69,6 +72,8 @@ export class NotesController {
    * 🎤 Voice note: a recording (field "audio") → transcript + title → a searchable note.
    * Optional form field "lang" (e.g. "te-IN") helps the transcription.
    */
+  // 🔒 voice = transcription + embeddings → max 10 per minute per user
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('voice')
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -156,6 +161,8 @@ export class NotesController {
    * Search by MEANING. Must be declared BEFORE @Get(':id') —
    * otherwise Nest would treat "search" as an :id.
    */
+  // 🔒 search = 1 AI call per search → max 60 per minute per user
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('search')
   search(@Req() req: AuthedRequest, @Query() query: SearchNotesQueryDto) {
     return this.notes.search(req.user.uid, query.q, query.limit ?? 5);

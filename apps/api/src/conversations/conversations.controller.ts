@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import {
   Body,
   Controller,
@@ -71,6 +72,8 @@ export class ConversationsController {
    * Events: `meta` {conversationId, title} → many `chunk` {text} → `done` | `error`.
    * No conversationId in the body = start a new chat (its id arrives in `meta`).
    */
+  // 🔒 each message = an AI answer → max 30 per minute per user
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('messages/stream')
   async sendMessage(
     @Req() req: AuthedRequest,
