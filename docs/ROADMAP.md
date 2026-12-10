@@ -148,7 +148,8 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 ### 0.4 Frontend auth cleanup
 - [ ] Single `lib/firebase.ts`, `lib/auth.ts`, `AuthProvider`/`useAuth`
 - [ ] `apiClient` with token + 401 retry; TanStack Query setup
-- [ ] Remove debug globals (dev-only), fix flicker
+- [x] Remove debug globals (`window.getToken`, `pingHealth`) + explicit Firebase init import — 2026-12-10
+- [ ] Fix `/login` flicker
 - **Learn:** React context, custom hooks, token lifecycle, server-state caching
 
 ### 0.5 Login options
