@@ -28,8 +28,6 @@ import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
 import StickyNote2Icon from "@mui/icons-material/StickyNote2";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import ForumIcon from "@mui/icons-material/Forum";
-import ChecklistOutlinedIcon from "@mui/icons-material/ChecklistOutlined";
-import ChecklistIcon from "@mui/icons-material/Checklist";
 import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
@@ -40,6 +38,7 @@ import AmbientBackground from "../theme/ambient";
 import BrandLogo from "../components/BrandLogo";
 import { APP_NAME } from "../config/brand";
 import { alpha } from "@mui/material/styles";
+import BrandWordmark from "../components/BrandWordmark";
 
 const SIDEBAR_WIDTH = 232;
 const SIDEBAR_COLLAPSED = 80;
@@ -59,7 +58,6 @@ const PAGES: Page[] = [
   { to: "/dashboard", label: "Home", icon: HomeOutlinedIcon, activeIcon: HomeIcon, tab: true },
   { to: "/dashboard/notes", label: "Notes", icon: StickyNote2OutlinedIcon, activeIcon: StickyNote2Icon, tab: true },
   { to: "/dashboard/chat", label: "AI Chat", icon: ForumOutlinedIcon, activeIcon: ForumIcon, tab: true },
-  { to: "/dashboard/tasks", label: "Tasks", icon: ChecklistOutlinedIcon, activeIcon: ChecklistIcon, tab: true },
   { to: "/dashboard/ai", label: "AI Tools", icon: AutoAwesomeOutlinedIcon },
   { to: "/dashboard/meetings", label: "Meetings", icon: EventNoteOutlinedIcon },
   { to: "/dashboard/expenses", label: "Expenses", icon: ReceiptLongOutlinedIcon },
@@ -186,21 +184,31 @@ export default function DashboardLayout() {
           )}
           {isMobile ? (
             <>
-              <Typography
-                variant="h6"
-                fontWeight={800}
-                noWrap
-                sx={{ flex: 1, minWidth: 0, fontSize: 21, letterSpacing: -0.3 }}
-              >
-                {header.title ??
-                  (pathname === "/dashboard" ? (
-                    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
-                      <BrandLogo size={26} /> {APP_NAME}
-                    </Box>
-                  ) : (
-                    titleFor(section)
-                  ))}
-              </Typography>
+              {/* 📱 every tab: the logo (tap → Home) + the page title */}
+              {!showBack && (
+                <IconButton
+                  edge="start"
+                  aria-label="go to Home"
+                  onClick={() => pathname !== "/dashboard" && navigate("/dashboard")}
+                  sx={{ p: 0.75, mr: -0.25, "&:active": { transform: "scale(.92)" }, transition: "transform .15s" }}
+                >
+                  <BrandLogo size={28} />
+                </IconButton>
+              )}
+              {showBack ? (
+                // inner screens (a note, AI Tools…): ← back + what this screen is
+                <Typography variant="h6" fontWeight={800} noWrap sx={{ flex: 1, minWidth: 0, fontSize: 20, letterSpacing: -0.3 }}>
+                  {header.title ?? titleFor(section)}
+                </Typography>
+              ) : (
+                // tabs: just the logo + "AuraOrbit" (the tab bar shows where you are) — tap → Home
+                <Box
+                  onClick={() => pathname !== "/dashboard" && navigate("/dashboard")}
+                  sx={{ flex: 1, minWidth: 0, cursor: "pointer", display: "flex", alignItems: "center" }}
+                >
+                  <BrandWordmark size={21} />
+                </Box>
+              )}
               {header.actions}
             </>
           ) : (
@@ -272,9 +280,7 @@ export default function DashboardLayout() {
                   sx={{ display: "flex", alignItems: "center", gap: 1.25, flex: 1, minWidth: 0, pl: 1.25, textDecoration: "none", color: "text.primary" }}
                 >
                   <BrandLogo size={30} />
-                  <Typography noWrap sx={{ fontWeight: 700, fontSize: 18, letterSpacing: -0.3 }}>
-                    {APP_NAME}
-                  </Typography>
+                  <BrandWordmark size={19} />
                 </Box>
                 {/* collapse — on the RIGHT side of the sidebar */}
                 <Tooltip title="Collapse menu">

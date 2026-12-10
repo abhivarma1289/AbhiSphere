@@ -30,6 +30,8 @@ import type { Note } from "../notes/types";
 import VoiceRecorder from "../notes/components/VoiceRecorder";
 import { APP_NAME } from "../../config/brand";
 import { firstNameOf } from "../../lib/userName";
+import TaskSuggestions from "../notes/components/TaskSuggestions";
+import { extractTasks, type FoundTask } from "../notes/api";
 
 /** Quick actions — the things you do most, one tap away. */
 const QUICK = [
@@ -103,12 +105,25 @@ export default function HomePage() {
     void loadRecent();
   }, []);
 
+  // ✨ N12: after saving a voice note / upload, look for tasks inside it (suggest → you confirm)
+  const [suggest, setSuggest] = useState<{ tasks: FoundTask[]; from: string } | null>(null);
+  async function findTasksIn(text: string, from: string) {
+    if (text.trim().length < 8) return;
+    try {
+      const { tasks } = await extractTasks(text);
+      if (tasks.length) setSuggest({ tasks, from });
+    } catch {
+      /* AI busy — no suggestions this time, nothing breaks */
+    }
+  }
+
   async function onFile(file?: File) {
     if (!file) return;
     setUploading(true);
     try {
       const res = await uploadDocument(file);
       setToast(`“${res.note.title}” added to your notes`);
+      void findTasksIn(res.note.content, `“${res.note.title}”`);
       void loadRecent();
     } catch (e) {
       setToast(e instanceof Error ? e.message : "Upload failed");
@@ -122,7 +137,7 @@ export default function HomePage() {
     if (key === "voice") setRecorderOpen(true);
     else if (key === "scan") fileRef.current?.click(); // phones: camera / photos / files
     else if (key === "ask") navigate("/dashboard/chat?notes=1");
-    else navigate("/dashboard/tasks?new=1");
+    else navigate("/dashboard/notes?type=task&new=task");
   }
 
   // ✨ landing animation — once per visit (not every time you come back to Home)
@@ -268,7 +283,7 @@ export default function HomePage() {
       {/* ✅ today */}
       <Stack direction="row" alignItems="center" sx={{ mt: 4, mb: 1.25, px: 0.5, ...enter(7) }}>
         <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 15 }}>Today</Typography>
-        <ButtonBase component={RouterLink} viewTransition to="/dashboard/tasks" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
+        <ButtonBase component={RouterLink} viewTransition to="/dashboard/notes?type=task" sx={{ fontSize: 13, color: "primary.main", borderRadius: 2, px: 1, py: 0.5 }}>
           All tasks
         </ButtonBase>
       </Stack>
@@ -388,10 +403,21 @@ export default function HomePage() {
         open={recorderOpen}
         onClose={() => setRecorderOpen(false)}
         onSaved={(note) => {
+          void findTasksIn(note.content, "your voice note");
           setToast(`🎤 “${note.title}” saved`);
           void loadRecent();
         }}
       />
+      <TaskSuggestions
+        tasks={suggest?.tasks ?? null}
+        from={suggest?.from ?? ""}
+        onClose={() => setSuggest(null)}
+        onAdded={(n) => {
+          setToast(`✓ ${n} task${n === 1 ? "" : "s"} added`);
+          void loadToday();
+        }}
+      />
+
       <Snackbar
         open={!!toast}
         autoHideDuration={4000}

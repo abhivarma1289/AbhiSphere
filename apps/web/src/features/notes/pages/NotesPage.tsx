@@ -41,9 +41,13 @@ import { dueState, friendlyDue } from "../todoUtils";
 import { listNotes, reindexDocument, searchNotes, updateNote, uploadDocument } from "../api";
 import type { Note, SearchHit, VaultType } from "../types";
 import VoiceRecorder from "../components/VoiceRecorder";
+import TaskList from "../../tasks/components/TaskList";
+import NewTaskDialog from "../../tasks/components/NewTaskDialog";
 import DictationBar from "../../../components/DictationBar";
 import { useDictation } from "../../voice/useDictation";
 import { useSpeechLang } from "../../voice/speech-langs";
+import TaskSuggestions from "../components/TaskSuggestions";
+import { extractTasks, type FoundTask } from "../api";
 
 /** ✅ One Vault: what kind of item to show */
 const KINDS: { value: VaultType | null; label: string; icon: React.ReactElement }[] = [
@@ -58,6 +62,8 @@ const KINDS: { value: VaultType | null; label: string; icon: React.ReactElement 
 const ADD_ACTIONS = [
   { key: "upload", label: "Upload file / photo", icon: <UploadFileIcon /> },
   { key: "voice", label: "Voice note", icon: <MicIcon /> },
+  { key: "voicetask", label: "Voice task", icon: <KeyboardVoiceOutlinedIcon /> },
+  { key: "task", label: "Add a task", icon: <TaskAltIcon /> },
   { key: "note", label: "Write a note", icon: <EditNoteIcon /> },
 ] as const;
 
@@ -93,6 +99,10 @@ export default function NotesPage() {
   const [params] = useSearchParams();
   // ✅ One Vault: All · Notes · Tasks · Voice · Docs (?type=task deep-links here)
   const [typeFilter, setTypeFilter] = useState<VaultType | null>(() => (params.get("type") as VaultType | null) ?? null);
+  // ✅ "Add a task" (from the + menu, the desktop button, Home, or ?new=task)
+  const [taskFormOpen, setTaskFormOpen] = useState(() => params.get("new") === "task");
+  const [taskListKey, setTaskListKey] = useState(0); // bump → the task view reloads
+  const [voiceTask, setVoiceTask] = useState(false); // 🎤 "Voice task" → the form opens listening
   const [recorderOpen, setRecorderOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -161,6 +171,19 @@ export default function NotesPage() {
   const [speechLang] = useSpeechLang();
   const dictation = useDictation(speechLang, (text) => setQuery(text));
 
+
+  // ✨ N12: after saving a voice note / upload, look for tasks inside it (suggest → you confirm)
+  const [suggest, setSuggest] = useState<{ tasks: FoundTask[]; from: string } | null>(null);
+  async function findTasksIn(text: string, from: string) {
+    if (text.trim().length < 8) return;
+    try {
+      const { tasks } = await extractTasks(text);
+      if (tasks.length) setSuggest({ tasks, from });
+    } catch {
+      /* AI busy — no suggestions this time, nothing breaks */
+    }
+  }
+
   // ── upload / retry indexing ──
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -181,6 +204,7 @@ export default function NotesPage() {
     setError("");
     try {
       const res = await uploadDocument(file);
+      void findTasksIn(res.note.content, `“${res.note.title}”`);
       setToast(
         res.embedded
           ? `“${res.note.title}” added — ${res.chunks} searchable part${res.chunks === 1 ? "" : "s"}`
@@ -253,6 +277,16 @@ export default function NotesPage() {
           </Button>
           <Button variant="outlined" startIcon={<MicNoneOutlinedIcon />} onClick={() => setRecorderOpen(true)}>
             Record
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<TaskAltIcon />}
+            onClick={() => {
+              setVoiceTask(false);
+              setTaskFormOpen(true);
+            }}
+          >
+            New task
           </Button>
           <Button variant="contained" startIcon={<AddIcon />} onClick={openNew}>
             New note
@@ -367,6 +401,17 @@ export default function NotesPage() {
         </Alert>
       )}
 
+      {/* ✅ Tasks picked → the task view (✓, Today/Upcoming/Overdue, Completed) */}
+      {typeFilter === "task" && !activeQuery ? (
+        <TaskList
+          key={taskListKey}
+          onNewTask={() => {
+            setVoiceTask(false);
+            setTaskFormOpen(true);
+          }}
+        />
+      ) : (
+      <>
       {/* the cards — a masonry grid: 1 column on phones, 2–3 on bigger screens */}
       <Box sx={{ columnCount: { xs: 1, sm: 2, lg: 3 }, columnGap: 1.5 }}>
         {visible.map((n, ni) => {
@@ -500,7 +545,10 @@ export default function NotesPage() {
         })}
       </Box>
 
-      {!loading && visible.length === 0 && (
+      </>
+      )}
+
+      {typeFilter !== "task" && !loading && visible.length === 0 && (
         <Stack alignItems="center" spacing={1} sx={{ py: 8, color: "text.secondary", textAlign: "center" }}>
           <StickyNote2OutlinedIcon sx={{ fontSize: 48, opacity: 0.4 }} />
           <Typography>
@@ -539,6 +587,13 @@ export default function NotesPage() {
                 onClick={() => {
                   setAddOpen(false);
                   if (a.key === "note") openNew();
+                  else if (a.key === "task") {
+                    setVoiceTask(false);
+                    setTaskFormOpen(true);
+                  } else if (a.key === "voicetask") {
+                    setVoiceTask(true);
+                    setTaskFormOpen(true);
+                  }
                   else if (a.key === "voice") setRecorderOpen(true);
                   else fileInputRef.current?.click();
                 }}
@@ -548,14 +603,37 @@ export default function NotesPage() {
         </Portal>
       )}
 
+      <NewTaskDialog
+        open={taskFormOpen}
+        voice={voiceTask}
+        onClose={() => setTaskFormOpen(false)}
+        onCreated={() => {
+          setToast("✓ Task added");
+          setTaskListKey((k) => k + 1);
+          void refresh();
+        }}
+      />
+
       <VoiceRecorder
         open={recorderOpen}
         onClose={() => setRecorderOpen(false)}
         onSaved={(note, searchable) => {
+          void findTasksIn(note.content, "your voice note");
           setToast(searchable ? `🎤 “${note.title}” saved` : `🎤 “${note.title}” saved, but search indexing failed`);
           void refresh();
         }}
       />
+      <TaskSuggestions
+        tasks={suggest?.tasks ?? null}
+        from={suggest?.from ?? ""}
+        onClose={() => setSuggest(null)}
+        onAdded={(n) => {
+          setToast(`✓ ${n} task${n === 1 ? "" : "s"} added`);
+          setTaskListKey((k) => k + 1);
+          void refresh();
+        }}
+      />
+
       <Snackbar
         open={!!toast}
         autoHideDuration={5000}

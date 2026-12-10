@@ -5,6 +5,7 @@ import { GeminiChatProvider } from './providers/gemini-chat.provider';
 import { AiService } from './ai.service';
 import { OcrService } from './ocr.service';
 import { TranscriptionService } from './transcription.service';
+import { TaskExtractionService } from './task-extraction.service';
 import { AiController } from './ai.controller';
 import { AiErrorFilter } from './ai-error.filter';
 import { APP_FILTER } from '@nestjs/core';
@@ -79,6 +80,7 @@ function createEmbeddingsProvider(config: ConfigService): EmbeddingProvider {
     AiService,
     OcrService,
     TranscriptionService,
+    TaskExtractionService,
   ],
   exports: [
     CHAT_PROVIDER,
@@ -86,6 +88,7 @@ function createEmbeddingsProvider(config: ConfigService): EmbeddingProvider {
     AiService,
     OcrService,
     TranscriptionService,
+    TaskExtractionService,
   ],
   controllers: [AiController],
 })

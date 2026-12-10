@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import AmbientBackground from "../../theme/ambient";
 import BrandLogo from "../../components/BrandLogo";
-import { APP_NAME } from "../../config/brand";
+import BrandWordmark from "../../components/BrandWordmark";
 
 /** The look shared by Login and Sign up: ambient glow · logo · a clean card in the middle. */
 export default function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
@@ -24,7 +24,7 @@ export default function AuthShell({ title, subtitle, children }: { title: string
           <Box sx={{ borderRadius: "24px", boxShadow: "0 10px 30px rgba(0,0,0,.25)" }}>
             <BrandLogo size={72} variant="icon" />
           </Box>
-          <Typography sx={{ fontSize: 15, fontWeight: 600, letterSpacing: 0.2, color: "text.secondary" }}>{APP_NAME}</Typography>
+          <BrandWordmark size={22} />
         </Stack>
         <Box sx={{ textAlign: "center" }}>
           <Typography sx={{ fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em" }}>{title}</Typography>

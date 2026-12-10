@@ -9,7 +9,6 @@ import Login from "./features/auth/Login";
 import Signup from "./features/auth/Signup";
 import DashboardLayout from "./layouts/DashboardLayout";
 import ProtectedRoute from "./routes/ProtectedRoute";
-import TasksPage from "./features/tasks/pages/TasksPage";
 import NotesPage from "./features/notes/pages/NotesPage";
 import NoteEditorPage from "./features/notes/pages/NoteEditorPage";
 import MeetingsPage from "./features/meetings/pages/MeetingsPage";
@@ -24,6 +23,12 @@ import SplashScreen from "./components/SplashScreen";
 function RootRedirect() {
   const [user] = useAuthState(getAuth());
   return <Navigate to={user ? "/dashboard" : "/login"} replace />;
+}
+
+/** Tasks live inside Notes now → /dashboard/tasks(?new=1) opens Notes with the Tasks view */
+function TasksRedirect() {
+  const wantsNew = new URLSearchParams(window.location.search).has("new");
+  return <Navigate to={`/dashboard/notes?type=task${wantsNew ? "&new=task" : ""}`} replace />;
 }
 
 /** Login / Sign up — already logged in? go straight to Home */
@@ -47,7 +52,7 @@ const router = createBrowserRouter([
         element: <DashboardLayout />,
         children: [
           { path: "/dashboard", element: <HomePage /> },
-          { path: "/dashboard/tasks", element: <TasksPage /> },
+          { path: "/dashboard/tasks", element: <TasksRedirect /> },
           { path: "/dashboard/notes", element: <NotesPage /> },
           { path: "/dashboard/notes/:id", element: <NoteEditorPage /> },
           { path: "/dashboard/meetings", element: <MeetingsPage /> },

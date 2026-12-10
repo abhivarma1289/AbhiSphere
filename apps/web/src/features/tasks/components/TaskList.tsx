@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
 import {
   Alert,
   Box,
@@ -11,10 +10,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Fab,
   IconButton,
   InputBase,
-  Portal,
   Stack,
   Tooltip,
   Typography,
@@ -32,35 +29,24 @@ import TodoCheck from "../../notes/components/TodoCheck";
 import { dueState, friendlyDue, PRIORITY_COLOR } from "../../notes/todoUtils";
 import type { Note } from "../../notes/types";
 import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
-import TaskForm from "../components/TaskForm";
-import SheetTopBar from "../../../components/SheetTopBar";
-import { useBackButton } from "../../../lib/useBackButton";
 
 type Filter = "all" | "today" | "upcoming" | "overdue";
 
-/** ✅ Tasks: tap the circle to complete · filters · quick add · completed tucked away. */
-export default function TasksPage() {
+/**
+ * ✅ The task view (shown in Notes when the "Tasks" filter is on):
+ * tap the circle to complete · Today/Upcoming/Overdue · quick add · completed tucked away.
+ */
+export default function TaskList({ onNewTask }: { onNewTask: () => void }) {
   const { tasks, error, pendingImport, add, toggle, remove, importOld } = useVaultTasks();
   const navigate = useSmoothNavigate();
   const loading = tasks === null;
   const [importing, setImporting] = useState(false);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
-  const [formOpen, setFormOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [showDone, setShowDone] = useState(false);
   const [quick, setQuick] = useState("");
   const [toDelete, setToDelete] = useState<Note | null>(null);
-  useBackButton(formOpen, () => setFormOpen(false)); // 📱 phone Back closes the form
-
-  // Home → "Add a task" opens the form straight away
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    if (params.get("new")) {
-      setParams({}, { replace: true });
-      setFormOpen(true);
-    }
-  }, [params, setParams]);
 
   const items = useMemo(() => tasks ?? [], [tasks]);
   const open = items.filter((t) => !t.todo?.done);
@@ -165,14 +151,7 @@ export default function TasksPage() {
   };
 
   return (
-    <Box sx={{ maxWidth: 760, mx: "auto", pb: { xs: 10, md: 2 } }}>
-      {/* 💻 desktop title (📱 phones: in the top bar) */}
-      {!isMobile && (
-        <Typography variant="h4" sx={{ mb: 2.5 }}>
-          Tasks
-        </Typography>
-      )}
-
+    <Box sx={{ maxWidth: 760, mx: "auto" }}>
       {/* 💻 quick add — type and press Enter; ⚙ for date / priority */}
       {!isMobile && (
         <Stack direction="row" alignItems="center" sx={{ bgcolor: "surface.main", borderRadius: 999, pl: 2, pr: 0.75, py: 0.5, mb: 2 }}>
@@ -187,7 +166,7 @@ export default function TasksPage() {
             sx={{ fontSize: 15.5, py: 1 }}
           />
           <Tooltip title="More options (date, priority)">
-            <IconButton onClick={() => setFormOpen(true)} aria-label="new task with details">
+            <IconButton onClick={onNewTask} aria-label="new task with details">
               <TuneIcon />
             </IconButton>
           </Tooltip>
@@ -273,50 +252,6 @@ export default function TasksPage() {
           </Collapse>
         </Box>
       )}
-
-      {/* 📱 + in thumb reach (portaled → never moves with page animations) */}
-      {isMobile && (
-        <Portal>
-          <Fab
-            aria-label="new task"
-            onClick={() => setFormOpen(true)}
-            sx={{ position: "fixed", right: 16, bottom: "calc(16px + max(var(--bottom-nav, 0px), env(safe-area-inset-bottom)))" }}
-          >
-            <AddIcon />
-          </Fab>
-        </Portal>
-      )}
-
-      {/* new task with details: full screen on phones, a dialog on desktop */}
-      <Dialog open={formOpen} onClose={() => setFormOpen(false)} fullScreen={isMobile} fullWidth maxWidth="xs">
-        {isMobile ? <SheetTopBar title="New task" onBack={() => setFormOpen(false)} /> : <DialogTitle>New task</DialogTitle>}
-        <DialogContent>
-          <Box sx={{ mt: 1 }}>
-            <TaskForm
-              formId="new-task-form"
-              onCreate={async (input) => {
-                await add(input);
-                setFormOpen(false);
-              }}
-            />
-          </Box>
-        </DialogContent>
-        {isMobile ? (
-          // 📱 the main action sits at the BOTTOM, in thumb reach
-          <Box sx={{ p: 2, pb: "calc(16px + env(safe-area-inset-bottom))" }}>
-            <Button type="submit" form="new-task-form" variant="contained" size="large" fullWidth sx={{ py: 1.5, fontSize: 16 }}>
-              Add task
-            </Button>
-          </Box>
-        ) : (
-          <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setFormOpen(false)}>Cancel</Button>
-            <Button type="submit" form="new-task-form" variant="contained">
-              Add task
-            </Button>
-          </DialogActions>
-        )}
-      </Dialog>
 
       <Dialog open={!!toDelete} onClose={() => setToDelete(null)}>
         <DialogTitle>Delete task?</DialogTitle>

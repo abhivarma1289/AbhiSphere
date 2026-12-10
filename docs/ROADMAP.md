@@ -33,7 +33,7 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - [x] `ai` module: provider interfaces + Gemini provider + config (`AI_CHAT_PROVIDER`, `AI_CHAT_MODEL`, …)
 - [x] Prompts in one place; operations: summarize, rephrase(tone), fix grammar, translate (+15 more)
 - [x] Streaming responses (SSE) to the frontend — `POST /ai/transform/stream`, Stop, mid-stream errors
-- [ ] Structured output (JSON schema): meeting notes → `{ keyPoints[], actionItems[] }` — learned in playground (03), not yet an endpoint
+- [x] Structured output (JSON schema) — `POST /ai/extract-tasks`: any text → `{ tasks: [{ title, date, time, priority }] }` (Wave 3, 2026-12-10)
 - [ ] Token usage + cost logging, per-user rate limit, graceful 429 handling — 429 handling ✅ (AiErrorFilter); logging + rate limit pending
 - **Learn:** how LLM APIs work, messages/roles, system prompts, temperature, tokens & context window, streaming, structured output, provider abstraction
 

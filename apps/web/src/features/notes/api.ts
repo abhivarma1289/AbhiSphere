@@ -139,3 +139,13 @@ export function deleteNote(id: string): Promise<{ ok: boolean }> {
 export function searchNotes(q: string, limit = 10): Promise<{ items: SearchHit[] }> {
   return authFetch(`/notes/search?q=${encodeURIComponent(q)}&limit=${limit}`);
 }
+
+/** 🧠 Wave 3: any text → the tasks inside it (the AI fills in a "form"). Nothing is saved. */
+export interface FoundTask {
+  title: string;
+  dueAt?: string;
+  priority: "low" | "medium" | "high";
+}
+export function extractTasks(text: string): Promise<{ tasks: FoundTask[] }> {
+  return authFetch("/ai/extract-tasks", { method: "POST", body: JSON.stringify({ text }) });
+}

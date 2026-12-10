@@ -2,6 +2,8 @@ import { Body, Controller, Logger, Post, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AiService } from './ai.service';
+import { TaskExtractionService } from './task-extraction.service';
+import { ExtractTasksDto } from './dto/extract-tasks.dto';
 import { TransformDto } from './dto/transform.dto';
 import { AiError } from './providers/chat-provider';
 import { ERROR_MAP } from './ai-error.filter';
@@ -12,7 +14,16 @@ import { ERROR_MAP } from './ai-error.filter';
 export class AiController {
   private readonly logger = new Logger('AI');
 
-  constructor(private readonly ai: AiService) {}
+  constructor(
+    private readonly ai: AiService,
+    private readonly tasks: TaskExtractionService,
+  ) {}
+
+  /** 🧠 Wave 3: any text → the tasks inside it (structured output). Nothing is saved here. */
+  @Post('extract-tasks')
+  async extractTasks(@Body() dto: ExtractTasksDto) {
+    return { tasks: await this.tasks.extract(dto.text) };
+  }
 
   @Post('transform')
   async transform(@Body() dto: TransformDto) {
