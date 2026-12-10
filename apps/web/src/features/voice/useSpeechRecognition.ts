@@ -6,7 +6,7 @@ import { getSpeechRecognition, type SpeechRecognition } from "./speech-types";
  *   const { supported, listening, interim, error, start, stop } = useSpeechRecognition(onFinalText);
  * `onFinalText` is called with each SETTLED sentence, so the page can append it to the text box.
  */
-export function useSpeechRecognition(onFinalText: (text: string) => void) {
+export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?: () => void) {
   const Recognition = getSpeechRecognition();
   const supported = Recognition !== null;
 
@@ -14,14 +14,23 @@ export function useSpeechRecognition(onFinalText: (text: string) => void) {
   const [interim, setInterim] = useState(""); // live "still guessing" text
   const [error, setError] = useState("");
   const recRef = useRef<SpeechRecognition | null>(null);
+  // always call the LATEST callbacks (the page re-renders while we listen)
+  const onFinalRef = useRef(onFinalText);
+  const onEndRef = useRef(onEnd);
+  onFinalRef.current = onFinalText;
+  onEndRef.current = onEnd;
 
-  function start(lang: string) {
+  /**
+   * `continuous: false` = stop by itself when you pause (Voice mode: "you finished your question").
+   * Default (true) = keep listening until stop() (dictating into a text box).
+   */
+  function start(lang: string, { continuous = true }: { continuous?: boolean } = {}) {
     if (!Recognition) return;
     setError("");
 
     const rec = new Recognition();
     rec.lang = lang;
-    rec.continuous = true;
+    rec.continuous = continuous;
     rec.interimResults = true;
 
     rec.onresult = (event) => {
@@ -30,7 +39,7 @@ export function useSpeechRecognition(onFinalText: (text: string) => void) {
         const result = event.results[i];
         const text = result[0].transcript;
         if (result.isFinal) {
-          onFinalText(text);
+          onFinalRef.current(text);
         } else {
           interimText += text;
         }
@@ -51,6 +60,7 @@ export function useSpeechRecognition(onFinalText: (text: string) => void) {
     rec.onend = () => {
       setListening(false);
       setInterim("");
+      onEndRef.current?.();
     };
 
     recRef.current = rec;

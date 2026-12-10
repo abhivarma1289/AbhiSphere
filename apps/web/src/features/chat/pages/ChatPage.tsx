@@ -22,8 +22,6 @@ import {
 import AddCommentOutlinedIcon from "@mui/icons-material/AddCommentOutlined";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
-import MicIcon from "@mui/icons-material/Mic";
-import MicOffIcon from "@mui/icons-material/MicOff";
 import StopIcon from "@mui/icons-material/Stop";
 import ReactMarkdown from "react-markdown";
 import { useNavigate } from "react-router-dom";
@@ -43,6 +41,21 @@ import { useSpeechLang } from "../../voice/speech-langs";
 import { usePageHeader } from "../../../layouts/header";
 import { useBackButton } from "../../../lib/useBackButton";
 import SpeakButton from "../../voice/SpeakButton";
+import { speakText, stopSpeaking } from "../../voice/speaker";
+import VoiceScreen, { type VoicePhase } from "../components/VoiceScreen";
+import GraphicEqIcon from "@mui/icons-material/GraphicEq";
+import MicNoneOutlinedIcon from "@mui/icons-material/MicNoneOutlined";
+import DictationBar from "../components/DictationBar";
+
+/** ChatGPT-style filled round button (send / stop / voice) */
+const roundButton = {
+  width: 40,
+  height: 40,
+  bgcolor: "text.primary",
+  color: "background.paper",
+  "&:hover": { bgcolor: "text.secondary" },
+  "&.Mui-disabled": { bgcolor: "action.disabledBackground", color: "action.disabled" },
+} as const;
 
 const SUGGESTIONS = [
   "Plan my day in 5 bullet points",
@@ -112,10 +125,138 @@ export default function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // 🎤 voice → appended to the input box (you review it, then send)
+  // 🎧 Voice mode → collected separately and sent by itself when you pause
   const [speechLang] = useSpeechLang();
-  const speech = useSpeechRecognition((text) =>
-    setInput((prev) => (prev ? `${prev.trimEnd()} ${text.trim()}` : text.trim())),
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [voicePhase, setVoicePhase] = useState<VoicePhase>("idle");
+  const [voiceNote, setVoiceNote] = useState("");
+  const voiceModeRef = useRef(false); // callbacks below need the CURRENT value
+  const voicePhaseRef = useRef<VoicePhase>("idle");
+  const heardRef = useRef("");
+  const [heard, setHeard] = useState(""); // captions: what you said
+  const [aiCaption, setAiCaption] = useState(""); // captions: the AI sentence being spoken
+  const setPhase = (p: VoicePhase) => {
+    voicePhaseRef.current = p;
+    setVoicePhase(p);
+  };
+
+  const [dictating, setDictating] = useState(false); // 🎤 ChatGPT-style waves bar
+  const inputBeforeDictation = useRef("");
+  const discardDictation = useRef(false);
+
+  const speech = useSpeechRecognition(
+    (text) => {
+      if (!voiceModeRef.current && discardDictation.current) return; // ✕ pressed → throw it away
+      if (voiceModeRef.current) {
+        heardRef.current = `${heardRef.current} ${text}`.trim();
+        setHeard(heardRef.current);
+      }
+      else setInput((prev) => (prev ? `${prev.trimEnd()} ${text.trim()}` : text.trim()));
+    },
+    // the mic stopped (you paused) → in Voice mode, that's "send"
+    () => {
+      if (!voiceModeRef.current) {
+        setDictating(false);
+        return;
+      }
+      if (voicePhaseRef.current !== "listening") return;
+      const question = heardRef.current.trim();
+      heardRef.current = "";
+      if (question) void talk(question);
+      else {
+        setVoiceNote("Didn't catch that — tap to talk");
+        setPhase("idle");
+      }
+    },
   );
+
+  function startDictation() {
+    inputBeforeDictation.current = input;
+    discardDictation.current = false;
+    setDictating(true);
+    speech.start(speechLang); // keeps listening until ✓ or ✕
+  }
+
+  function finishDictation(keep: boolean) {
+    if (!keep) {
+      discardDictation.current = true;
+      setInput(inputBeforeDictation.current); // ✕ = as if you never spoke
+    }
+    speech.stop();
+    setDictating(false);
+  }
+
+  function listen() {
+    stopSpeaking();
+    heardRef.current = "";
+    setHeard("");
+    setAiCaption("");
+    setVoiceNote("");
+    setPhase("listening");
+    speech.start(speechLang, { continuous: false }); // ends by itself when you pause
+  }
+
+  /** One voice turn: send → wait for the full answer → read it → listen again. */
+  async function talk(question: string) {
+    setPhase("thinking");
+    const answer = await send(question);
+    if (!voiceModeRef.current) return;
+    if (!answer) {
+      setPhase("idle");
+      return;
+    }
+    setPhase("speaking");
+    speakText(answer, speechLang, {
+      id: "voice-mode",
+      onSentence: setAiCaption, // karaoke-style captions
+      onEnd: () => voiceModeRef.current && listen(), // 🔁 conversation continues
+    });
+  }
+
+  function startVoiceMode() {
+    if (!speech.supported) {
+      setError("Voice mode needs speech recognition (Chrome on Android, or Safari).");
+      return;
+    }
+    voiceModeRef.current = true;
+    setVoiceMode(true);
+    listen();
+  }
+
+  function exitVoiceMode() {
+    voiceModeRef.current = false;
+    setVoiceMode(false);
+    setPhase("idle");
+    setVoiceNote("");
+    if (speech.listening) speech.stop();
+    stopSpeaking();
+  }
+
+  /** The big orb: talk / send now / cancel thinking / interrupt and talk */
+  function onOrb() {
+    const p = voicePhaseRef.current;
+    if (p === "listening") speech.stop(); // → onEnd → send
+    else if (p === "thinking") {
+      stop(); // cancel the answer
+      setPhase("idle");
+    } else listen(); // idle, or speaking → interrupt and talk
+  }
+
+  /** The mic button: listening → pause (nothing is sent) · otherwise → talk */
+  function onMic() {
+    if (voicePhaseRef.current === "listening") {
+      heardRef.current = "";
+      setHeard("");
+      setPhase("idle"); // first, so the mic's "ended" event doesn't send anything
+      speech.stop();
+    } else listen();
+  }
+
+  // leaving the chat page ends Voice mode (mic + voice off)
+  useEffect(() => () => {
+    voiceModeRef.current = false;
+    stopSpeaking();
+  }, []);
 
   const refreshList = useCallback(async () => {
     try {
@@ -159,10 +300,12 @@ export default function ChatPage() {
     setListOpen(false);
   }
 
-  async function send(text = input) {
+  /** Sends a message and streams the answer. Returns the full answer ('' if it failed). */
+  async function send(text = input): Promise<string> {
     const message = text.trim();
-    if (!message || streaming) return;
-    if (speech.listening) speech.stop();
+    if (!message || streaming) return "";
+    if (speech.listening && !voiceModeRef.current) speech.stop();
+    let answer = "";
 
     setError("");
     setInput("");
@@ -179,13 +322,15 @@ export default function ChatPage() {
         onMeta: (data) => {
           if (typeof data.conversationId === "string") setActiveId(data.conversationId);
         },
-        onChunk: (piece) =>
+        onChunk: (piece) => {
+          answer += piece;
           setMessages((prev) => {
             const copy = [...prev];
             const last = copy[copy.length - 1];
             copy[copy.length - 1] = { ...last, content: last.content + piece };
             return copy;
-          }),
+          });
+        },
         onEvent: (name, data) => {
           // RAG: which notes the AI was given → chips under the (still empty) AI bubble
           if (name === "sources" && Array.isArray(data.sources)) {
@@ -213,6 +358,7 @@ export default function ChatPage() {
     setStreaming(false);
     controllerRef.current = null;
     void refreshList(); // new chat appears / moves to the top
+    return controller.signal.aborted ? "" : answer;
   }
 
   function stop() {
@@ -430,65 +576,84 @@ export default function ChatPage() {
           }}
           sx={{ pt: 1, pb: "env(safe-area-inset-bottom)" }}
         >
-          <Chip
-            icon={<MenuBookOutlinedIcon />}
-            label={useNotes ? "Using my notes" : "Use my notes"}
-            color={useNotes ? "primary" : "default"}
-            variant={useNotes ? "filled" : "outlined"}
-            onClick={toggleUseNotes}
-            aria-pressed={useNotes}
-            sx={{ mb: 1, minHeight: 36 }}
-          />
-          <TextField
-            fullWidth
-            multiline
-            maxRows={5}
-            placeholder={speech.listening ? "Listening… speak now" : "Message…"}
-            value={speech.listening && speech.interim ? `${input}${input ? " " : ""}${speech.interim}` : input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            slotProps={{
-              htmlInput: { maxLength: 5000, enterKeyHint: "send", readOnly: speech.listening },
-              input: {
-                sx: { borderRadius: 4, alignItems: "flex-end" },
-                endAdornment: (
-                  <InputAdornment position="end" sx={{ alignSelf: "flex-end", mb: 1.25 }}>
-                    {speech.supported && (
-                      <IconButton
-                        aria-label={speech.listening ? "stop listening" : "speak"}
-                        onClick={speech.listening ? speech.stop : () => speech.start(speechLang)}
-                        disabled={streaming}
-                        color={speech.listening ? "error" : "default"}
-                      >
-                        {speech.listening ? <MicOffIcon /> : <MicIcon />}
-                      </IconButton>
-                    )}
-                    {streaming ? (
-                      <IconButton aria-label="stop" onClick={stop} color="primary">
-                        <StopIcon />
-                      </IconButton>
-                    ) : (
-                      <IconButton
-                        aria-label="send"
-                        type="submit"
-                        color="primary"
-                        disabled={!input.trim() || speech.listening}
-                      >
-                        <ArrowUpwardIcon />
-                      </IconButton>
-                    )}
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
+          <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+            <Chip
+              icon={<MenuBookOutlinedIcon />}
+              label={useNotes ? "Using my notes" : "Use my notes"}
+              color={useNotes ? "primary" : "default"}
+              variant={useNotes ? "filled" : "outlined"}
+              onClick={toggleUseNotes}
+              aria-pressed={useNotes}
+              sx={{ minHeight: 36 }}
+            />
+          </Stack>
+          {dictating ? (
+            <DictationBar
+              talking={!!speech.interim}
+              onCancel={() => finishDictation(false)}
+              onDone={() => finishDictation(true)}
+            />
+          ) : (
+            <TextField
+              fullWidth
+              multiline
+              maxRows={5}
+              placeholder="Message…"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              slotProps={{
+                htmlInput: { maxLength: 5000, enterKeyHint: "send" },
+                input: {
+                  sx: { borderRadius: 6, alignItems: "flex-end", pr: 0.75 },
+                  endAdornment: (
+                    <InputAdornment position="end" sx={{ alignSelf: "flex-end", mb: 1, gap: 0.5 }}>
+                      {/* 🎤 dictate into the box */}
+                      {speech.supported && !streaming && (
+                        <IconButton aria-label="dictate" onClick={startDictation}>
+                          <MicNoneOutlinedIcon />
+                        </IconButton>
+                      )}
+                      {/* the round button: stop · send · or 🎧 voice conversation (empty box) */}
+                      {streaming ? (
+                        <IconButton aria-label="stop" onClick={stop} sx={roundButton}>
+                          <StopIcon />
+                        </IconButton>
+                      ) : input.trim() || !speech.supported ? (
+                        <IconButton aria-label="send" type="submit" disabled={!input.trim()} sx={roundButton}>
+                          <ArrowUpwardIcon />
+                        </IconButton>
+                      ) : (
+                        <IconButton aria-label="start voice conversation" onClick={startVoiceMode} sx={roundButton}>
+                          <GraphicEqIcon />
+                        </IconButton>
+                      )}
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+          )}
         </Box>
       </Box>
+
+      {/* 🎧 full-screen voice conversation */}
+      <VoiceScreen
+        open={voiceMode}
+        phase={voicePhase}
+        heard={[heard, speech.interim].filter(Boolean).join(" ")}
+        aiCaption={aiCaption}
+        note={voiceNote || speech.error}
+        useNotes={useNotes}
+        onOrb={onOrb}
+        onMic={onMic}
+        onExit={exitVoiceMode}
+      />
 
       <Dialog open={toDelete !== null} onClose={() => setToDelete(null)}>
         <DialogTitle>{toDelete === "all" ? "Delete all chats?" : "Delete chat?"}</DialogTitle>
