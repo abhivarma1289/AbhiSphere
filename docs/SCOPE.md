@@ -34,7 +34,7 @@
 | Modules | Tasks: categories, archive, Today/Week/Overdue filters · **Expenses** (CRUD, monthly totals, CSV) · **Meetings** (CRUD, AI summary, action item → task) · **Vault** (encrypted credentials + documents) · **Reminders & alarms** · Notes: markdown preview, templates, export · global search ⌘K, Trash, backup export/import, accessibility, tests + Sentry |
 | Design polish | Tasks, AI Tools and Login screens still use the older look |
 
-### 0.3 🌱 New scope (shared 2026-12-10)
+### 0.3 🌱 New scope (shared 2026-12-10 — still growing)
 
 | # | Feature | Notes |
 |---|---|---|
@@ -45,6 +45,9 @@
 | N5 | **App-wide AI context** | One index for notes, documents, tasks/reminders, chats (later expenses, meetings) → "what's pending this week?" |
 | N6 | **Reminders that reach you** | A: push notifications (free) → B: WhatsApp/SMS (small cost) → C: **AI phone call** to your verified number (paid per minute; consent + Indian telecom rules) |
 | N7 | **Voice sound effects** | Soft generated chimes for listening / thinking, on/off in Profile |
+| N8 | **Documents vault** (shared 2026-12-10) | Store certificates, ID cards, personal documents and their photos/scans · folders/categories (Identity, Education, Medical, Finance, Vehicle…) · expiry date → reminder · view/download/share · 🔒 **encrypted at rest**, behind **App Lock**, and **never sent to AI by default** (no OCR/embedding unless you switch it on per document) |
+| N9 | **Password manager** (shared 2026-12-10) | Like Google Password Manager: site/app + URL + username + password (+ notes) · copy with one tap · show/hide · password generator · search · later: "open site", weak/reused-password check · 🔒 **encrypted** (AES-256-GCM, key never stored next to the data), behind **App Lock**, **never sent to AI**, never logged |
+| N10 | **Assistant voices** (shared 2026-12-10) | Pick the AI's voice: **female / male / other** + language, with a "preview" button · now: the device's built-in voices (free) · later: natural AI voices (Gemini / ElevenLabs — paid) |
 
 ### 0.4 🧭 Order we'll go (waves)
 
@@ -53,19 +56,22 @@ Each wave ends with something you can **use on your phone**. AI parts stay in le
 | Wave | Goal | What's in it | Priority |
 |---|---|---|---|
 | **0. Quick safety** | Close a risk | Remove `window.getToken` debug helper | **P1** |
-| **1. Identity & feel** | Looks and feels like a real app | N1 rename + icon · N2 PWA · N3 Home animation · polish Tasks / AI Tools / Login · N7 sound effects | **P1** |
+| **1. Identity & feel** | Looks and feels like a real app | N1 rename + icon · N2 PWA · N3 Home animation · polish Tasks / AI Tools / Login · N7 sound effects · N10 voice picker (device voices) | **P1** |
 | **2. One Vault** | Notes and tasks in one place | N4 merge (due time + ✓ on any note) · Today view · task filters (Today / Week / Overdue) | **P1** |
 | **3. AI knows & acts** *(L4)* | Ask and act across the whole app | N5 app-wide index · **tool calling**: "remind me to pay rent on Friday" creates it, with confirm · Expenses CRUD (so the AI can track spending) · structured output · AI chat titles | **P1** |
 | **4. Go live** | Works outside home Wi-Fi | Auth guard, env validation, Helmet + rate limits, AI cost logging · CI · **deploy** (Atlas + Render + Vercel) · real domain | **P1** |
 | **5. Reminders that reach you** | Never miss a reminder | Server scheduler · N6-A push notifications · repeat rules · snooze · then N6-B WhatsApp/SMS | **P2** |
 | **6. Agents & live voice** *(L5, V3)* | The AI plans and talks naturally | Agent loop ("plan my week") · realtime voice with interruption · **N6-C AI phone calls** · server AI voice (when billing is on) | **P2** |
-| **7. More modules** | Complete life admin | Meetings (+ AI summary → tasks) · Vault (encrypted) + App Lock · Trash + export/import · Microsoft login, password reset | **P2** |
+| **7. Secure Vault & more** | Your private documents and passwords, safely | **App Lock (PIN)** first · N8 **Documents vault** · N9 **Password manager** (both encrypted, never sent to AI) · Meetings (+ AI summary → tasks) · Trash + export/import · Microsoft login, password reset | **P2** — only **after** Wave 4 (security hardening) |
 | **8. Production & extras** *(L6, L7)* | Robust and connected | MCP server (use LifeVault from Claude) · injection defenses, evals, monitoring · Phase 2 list (§6) | **P3** |
 
 **Why this order:**
 - Wave 2 comes before Wave 3 because the AI is simpler when tasks and notes are one kind of item.
 - Wave 4 (deploy) comes before Wave 5 because reminders need a server that's **always on**, not your laptop.
 - Phone calls come last because they cost money and need an always-on server plus consent rules.
+- **Passwords and personal documents wait for Wave 7 on purpose:** they need App Lock, encryption keys kept outside the database and the security hardening from Wave 4 first. Building them on an unhardened app would put your most sensitive data at risk.
+
+> ✍️ **Scope is still growing.** New ideas get added to §0.3 with a date, then placed into a wave.
 
 ---
 
