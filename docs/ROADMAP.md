@@ -137,8 +137,8 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 
 ### 0.2 Backend auth refactor
 - [ ] Global `AuthGuard` + `@Public()` + `@CurrentUser()`; remove middleware
-- [ ] Env validation at startup
-- [ ] Helmet + rate limiting
+- [x] Env validation at startup
+- [x] Helmet + rate limiting (per user; AI routes stricter)
 - **Learn:** Nest request lifecycle (middleware → guard → pipe → controller), JWT/ID tokens, decorators & metadata
 
 ### 0.3 Users & profile
@@ -177,7 +177,7 @@ Stack decisions: **TypeScript in NestJS** · **Gemini free tier first** · **pro
 - **Learn:** password hashing (bcrypt/argon2), session vs token, timers & visibility API
 
 ### 0.9 First deploy (deploy early!)
-- [ ] Atlas, Render, Vercel, env vars, CORS, Firebase domains
+- [x] Atlas M0 + Cloud Run + Firebase Hosting, secrets in Secret Manager, CORS, rate limits — live 2026-12-11 (see DEPLOYMENT.md)
 - [ ] GitHub Actions CI (lint, typecheck, test)
 - **Learn:** CI/CD, environment config, CORS in production
 
