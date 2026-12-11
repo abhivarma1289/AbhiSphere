@@ -121,14 +121,16 @@ export class ConversationsController {
     }
 
     try {
-      for await (const piece of this.conversations.streamReply(
+      for await (const event of this.conversations.streamReply(
         userId,
         conversation,
         sources,
         nameFor(req.user),
       )) {
         if (clientGone) break; // user tapped Stop → generator's `finally` saves the partial reply
-        send('chunk', { text: piece });
+        if (event.type === 'text') send('chunk', { text: event.text });
+        // a tool found more notes (e.g. tasks) → the browser's source list grows
+        else send('sources', { sources: event.sources });
       }
       if (!clientGone) send('done', {});
     } catch (error) {

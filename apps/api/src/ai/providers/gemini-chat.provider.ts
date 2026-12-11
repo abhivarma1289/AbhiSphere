@@ -1,5 +1,5 @@
 import { ApiError, GoogleGenAI } from '@google/genai';
-import type { Content, GenerateContentConfig } from '@google/genai';
+import type { Content, GenerateContentConfig, Part } from '@google/genai';
 import {
   AiError,
   type AiErrorKind,
@@ -7,6 +7,7 @@ import {
   type ChatProvider,
   type ChatRequest,
   type ChatResult,
+  type ChatStreamEvent,
 } from './chat-provider';
 
 /**
@@ -62,6 +63,36 @@ export class GeminiChatProvider implements ChatProvider {
       throw toAiError(error);
     }
   }
+
+  /** Text pieces AND tool calls, in the order Gemini sends them. */
+  async *streamEvents(request: ChatRequest): AsyncIterable<ChatStreamEvent> {
+    try {
+      const stream = await this.client.models.generateContentStream({
+        model: this.model,
+        contents: toGeminiContents(request.messages),
+        config: toGeminiConfig(request),
+      });
+      for await (const chunk of stream) {
+        for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
+          if (part.functionCall?.name) {
+            yield {
+              type: 'tool_call',
+              call: {
+                id: part.functionCall.id,
+                name: part.functionCall.name,
+                args: part.functionCall.args ?? {},
+                signature: part.thoughtSignature, // Gemini 3 needs it back unchanged
+              },
+            };
+          } else if (part.text && !part.thought) {
+            yield { type: 'text', text: part.text };
+          }
+        }
+      }
+    } catch (error) {
+      throw toAiError(error);
+    }
+  }
 }
 
 // ---------- translation helpers ----------
@@ -74,7 +105,28 @@ function toGeminiContents(messages: ChatMessage[]): Content[] {
     const fileParts = (m.attachments ?? []).map((a) => ({
       inlineData: { mimeType: a.mimeType, data: a.data.toString('base64') },
     }));
-    return { role, parts: [...fileParts, { text: m.content }] };
+    const parts: Part[] = [...fileParts];
+    if (m.content || (!m.toolCalls?.length && !m.toolResults?.length)) {
+      parts.push({ text: m.content });
+    }
+    // 🛠️ the AI's tool calls (sent back exactly, with their signature)…
+    for (const call of m.toolCalls ?? []) {
+      parts.push({
+        functionCall: { id: call.id, name: call.name, args: call.args },
+        ...(call.signature ? { thoughtSignature: call.signature } : {}),
+      });
+    }
+    // …and our answers to them
+    for (const r of m.toolResults ?? []) {
+      parts.push({
+        functionResponse: {
+          id: r.id,
+          name: r.name,
+          response: { result: r.result },
+        },
+      });
+    }
+    return { role, parts };
   });
 }
 
@@ -84,6 +136,19 @@ function toGeminiConfig(request: ChatRequest): GenerateContentConfig {
     ...(request.system ? { systemInstruction: request.system } : {}),
     temperature: request.temperature,
     maxOutputTokens: request.maxOutputTokens,
+    ...(request.tools?.length
+      ? {
+          tools: [
+            {
+              functionDeclarations: request.tools.map((t) => ({
+                name: t.name,
+                description: t.description,
+                parametersJsonSchema: t.parameters,
+              })),
+            },
+          ],
+        }
+      : {}),
     ...(request.responseJsonSchema
       ? {
           responseMimeType: 'application/json',
