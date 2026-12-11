@@ -10,6 +10,11 @@ export const ERROR_MAP: Record<
     status: 429,
     message: 'AI is busy right now. Please try again in a minute.',
   },
+  quota: {
+    status: 503,
+    message:
+      "AI isn't available right now — the AI quota or billing needs attention.",
+  },
   unavailable: {
     status: 503,
     message: 'AI service is currently down. Please try again later.',

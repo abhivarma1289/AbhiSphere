@@ -41,6 +41,7 @@ export interface ChatProvider {
 
 export type AiErrorKind =
   | 'rate_limit'
+  | 'quota' // 402: the AI account's credits/billing need attention (not a "try again in a minute")
   | 'unavailable'
   | 'auth'
   | 'invalid_request'

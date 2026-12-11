@@ -103,6 +103,9 @@ export function toAiError(error: unknown): AiError {
     }
 
     switch (error.status) {
+      case 402:
+        kind = 'quota';
+        break;
       case 429:
         kind = 'rate_limit';
         break;

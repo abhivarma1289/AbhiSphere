@@ -39,6 +39,7 @@ import BrandLogo from "../components/BrandLogo";
 import { APP_NAME } from "../config/brand";
 import { alpha } from "@mui/material/styles";
 import BrandWordmark from "../components/BrandWordmark";
+import { backfillSearch } from "../features/notes/api";
 
 const SIDEBAR_WIDTH = 232;
 const SIDEBAR_COLLAPSED = 80;
@@ -142,6 +143,27 @@ export default function DashboardLayout() {
   const backTo = isDetail ? section : "/dashboard";
   // portaled floating buttons live at the end of <body> → give them the tab-bar height too
   const bottomNav = showBottomNav ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom))` : "0px";
+  // 🩹 once per app session: make notes saved while the AI was down searchable (quiet, background)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("aura.backfill")) return;
+      sessionStorage.setItem("aura.backfill", "1");
+    } catch {
+      /* no storage → still fine to run */
+    }
+    const retryNextTime = () => {
+      try {
+        sessionStorage.removeItem("aura.backfill");
+      } catch {
+        /* fine */
+      }
+    };
+    backfillSearch()
+      .then((r) => {
+        if (r.failed > 0) retryNextTime(); // AI still down for some → try again on the next open
+      })
+      .catch(retryNextTime);
+  }, []);
   useEffect(() => {
     document.documentElement.style.setProperty("--bottom-nav", bottomNav);
   }, [bottomNav]);

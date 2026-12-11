@@ -42,6 +42,11 @@ export function importTasks(): Promise<{ moved: number }> {
   return authFetch("/notes/import-tasks", { method: "POST" });
 }
 
+/** 🩹 Self-heal: index any of MY notes that aren't searchable yet (e.g. saved while the AI was down). Safe to repeat. */
+export function backfillSearch(): Promise<{ embedded: number; failed: number }> {
+  return authFetch("/notes/embeddings/backfill", { method: "POST" });
+}
+
 /** Upload a document → saved as a note; its chunks become searchable. */
 export async function uploadDocument(
   file: File,
