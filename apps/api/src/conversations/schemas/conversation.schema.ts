@@ -22,9 +22,9 @@ export class StoredAction {
 
   @Prop({
     required: true,
-    enum: ['create_task', 'create_note', 'complete_task'],
+    enum: ['create_task', 'create_note', 'complete_task', 'add_expense'],
   })
-  kind: 'create_task' | 'create_note' | 'complete_task';
+  kind: 'create_task' | 'create_note' | 'complete_task' | 'add_expense';
 
   @Prop({ required: true })
   title: string;
@@ -44,6 +44,19 @@ export class StoredAction {
 
   @Prop()
   noteId?: string;
+
+  /** add_expense: 💸 amount · spent/received · category · when */
+  @Prop()
+  amount?: number;
+
+  @Prop({ type: String, enum: ['debit', 'credit'] })
+  expenseType?: 'debit' | 'credit';
+
+  @Prop()
+  category?: string;
+
+  @Prop({ type: Date })
+  date?: Date;
 
   @Prop({
     required: true,

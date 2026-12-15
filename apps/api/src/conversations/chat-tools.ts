@@ -1,5 +1,11 @@
 import type { ToolCall, ToolDefinition } from '../ai/providers/chat-provider';
 import type { NotesService } from '../notes/notes.service';
+import type { ExpensesService } from '../expenses/expenses.service';
+import {
+  CREDIT_CATEGORIES,
+  DEBIT_CATEGORIES,
+  roundMoney,
+} from '../expenses/categories';
 import {
   BEFORE_OPTIONS,
   describeRemind,
@@ -22,6 +28,12 @@ import {
  *   - Tools that CHANGE data (create / complete a task) only PROPOSE — the user confirms first.
  *   - Arguments are validated here; the AI can send anything.
  */
+
+/** What the tools can reach — always used with the verified user id. */
+export interface ToolDeps {
+  notes: NotesService;
+  expenses: ExpensesService;
+}
 
 /** Dates the AI sends are the user's local days (India for now — same as todayLine()). */
 const TZ_OFFSET = '+05:30';
@@ -62,6 +74,26 @@ export const CHAT_TOOLS: ToolDefinition[] = [
       },
     },
   },
+  {
+    name: 'expense_summary',
+    description:
+      "Totals and entries from the user's expense tracker for a date range: money spent (debit), " +
+      'received (credit), savings and spending per category, plus the latest entries. ' +
+      'Use it for ANY question about spending, expenses, income, savings or "how much did I spend…". ' +
+      "Dates are the user's local days, YYYY-MM-DD (e.g. this month = 1st of this month … today).",
+    parameters: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'First day (YYYY-MM-DD)' },
+        to: { type: 'string', description: 'Last day, inclusive (YYYY-MM-DD)' },
+        category: {
+          type: 'string',
+          description: `Only this category, e.g. ${DEBIT_CATEGORIES.slice(0, 5).join(', ')}`,
+        },
+      },
+      required: ['from', 'to'],
+    },
+  },
 ];
 
 /** A task the AI got back — also shown as a tappable source in the chat. */
@@ -91,13 +123,15 @@ const when = (d: Date) =>
 
 /** Runs ONE tool call for ONE user. Never throws — errors go back to the AI as a result. */
 export async function runChatTool(
-  notes: NotesService,
+  deps: ToolDeps,
   userId: string, // 🔒 from the verified token — never from the AI
   call: ToolCall,
 ): Promise<ToolRun> {
   try {
     if (call.name === 'list_tasks')
-      return await listTasks(notes, userId, call.args);
+      return await listTasks(deps.notes, userId, call.args);
+    if (call.name === 'expense_summary')
+      return await expenseSummary(deps.expenses, userId, call.args);
     return { result: { error: `Unknown tool: ${call.name}` }, sources: [] };
   } catch {
     return {
@@ -172,13 +206,79 @@ async function listTasks(
   };
 }
 
+/** a local day → the exact instant it starts (India time for now) */
+const dayStart = (day: string) => new Date(`${day}T00:00:00${TZ_OFFSET}`);
+
+async function expenseSummary(
+  expenses: ExpensesService,
+  userId: string,
+  args: Record<string, unknown>,
+): Promise<ToolRun> {
+  const from =
+    typeof args.from === 'string' && DAY.test(args.from) ? args.from : '';
+  const to = typeof args.to === 'string' && DAY.test(args.to) ? args.to : '';
+  if (!from || !to)
+    return {
+      result: { error: 'from and to must be YYYY-MM-DD.' },
+      sources: [],
+    };
+  const range = {
+    from: dayStart(from).toISOString(),
+    to: new Date(dayStart(to).getTime() + 86_400_000).toISOString(), // end of "to"
+  };
+  const category = str(args.category, 30) || undefined;
+  const [summary, list] = await Promise.all([
+    expenses.summary(userId, range),
+    expenses.findAll(userId, { ...range, category, limit: MAX_TASKS }),
+  ]);
+  const catTotal = category
+    ? list.items
+        .filter((e) => e.type === 'debit')
+        .reduce((n, e) => n + e.amount, 0)
+    : undefined;
+  return {
+    result: {
+      currency: 'INR',
+      range: { from, to },
+      spent: summary.debit,
+      received: summary.credit,
+      savings: summary.savings,
+      by_category: summary.byCategory,
+      ...(category
+        ? {
+            category,
+            category_spent: roundMoney(catTotal ?? 0),
+            ...(list.total > list.items.length
+              ? {
+                  note: 'category_spent counts only the entries shown; see by_category for the full total.',
+                }
+              : {}),
+          }
+        : {}),
+      entries: list.items.map((e) => ({
+        date: when(new Date(e.date)),
+        type: e.type === 'credit' ? 'received' : 'spent',
+        amount: e.amount,
+        category: e.category,
+        note: e.note.slice(0, 120),
+      })),
+      entries_total: list.total,
+    },
+    sources: [], // expenses aren't notes → nothing to cite as [n]
+  };
+}
+
 // ─────────────── ✍️ Tools that CHANGE data — always "propose → you confirm" (Wave 3 step 2b) ───────────────
 //
 // The AI never saves anything itself. Its call becomes a PROPOSAL (a card with Save / Cancel).
 // Only when the user taps Save (or says "yes" in voice mode) does OUR server run it — using the
 // proposal it stored itself, so nothing the browser sends can change WHAT gets saved.
 
-export type ActionKind = 'create_task' | 'create_note' | 'complete_task';
+export type ActionKind =
+  | 'create_task'
+  | 'create_note'
+  | 'complete_task'
+  | 'add_expense';
 
 export interface ChatAction {
   id: string; // random, for the Save / Cancel buttons
@@ -189,6 +289,10 @@ export interface ChatAction {
   priority?: 'low' | 'medium' | 'high';
   remind?: RemindValue; // create_task: 🔔 reminder settings (N13)
   noteId?: string; // complete_task: which task
+  amount?: number; // add_expense
+  expenseType?: 'debit' | 'credit'; // add_expense: spent / received
+  category?: string; // add_expense
+  date?: Date; // add_expense: when
   status: 'pending' | 'saving' | 'saved' | 'cancelled';
   resultNoteId?: string; // after saving: the note that was created / completed
 }
@@ -260,6 +364,37 @@ export const CREATE_TOOLS: ToolDefinition[] = [
       required: ['title', 'content'],
     },
   },
+  {
+    name: 'add_expense',
+    description:
+      'Proposes logging money the user SPENT or RECEIVED in their expense tracker, for the user to confirm ' +
+      '(a card with a Save button appears). Use it for "spent 250 on lunch", "paid 1200 electricity bill", ' +
+      '"got salary 50000". It is NOT saved until the user confirms. Amounts are in rupees.',
+    parameters: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', description: 'Positive amount, e.g. 250' },
+        type: {
+          type: 'string',
+          enum: ['debit', 'credit'],
+          description: 'debit = spent / paid (default) · credit = received',
+        },
+        category: {
+          type: 'string',
+          description: `Spent: ${DEBIT_CATEGORIES.join(', ')} · Received: ${CREDIT_CATEGORIES.join(', ')}`,
+        },
+        note: {
+          type: 'string',
+          description: 'Short note, e.g. "Lunch with Ravi"',
+        },
+        date: {
+          type: 'string',
+          description: 'The day it happened, YYYY-MM-DD (omit = today)',
+        },
+      },
+      required: ['amount'],
+    },
+  },
 ];
 
 /** Marking done needs to FIND the task first → only with notes ON (together with list_tasks). */
@@ -278,19 +413,65 @@ export const COMPLETE_TOOL: ToolDefinition = {
 };
 
 export const isActionTool = (name: string): name is ActionKind =>
-  name === 'create_task' || name === 'create_note' || name === 'complete_task';
+  name === 'create_task' ||
+  name === 'create_note' ||
+  name === 'complete_task' ||
+  name === 'add_expense';
 
 /**
  * The AI's call → a validated PROPOSAL (nothing saved). Returns what to tell the AI too.
  * `action` is undefined when the arguments were unusable.
  */
 export async function proposeAction(
-  notes: NotesService,
+  deps: ToolDeps,
   userId: string, // 🔒 from the verified token
   call: ToolCall,
   id: string,
 ): Promise<{ action?: ChatAction; result: unknown }> {
+  const { notes } = deps;
   const a = call.args;
+  if (call.name === 'add_expense') {
+    const amount =
+      typeof a.amount === 'number' && Number.isFinite(a.amount)
+        ? roundMoney(Math.abs(a.amount))
+        : 0;
+    if (amount <= 0 || amount > 1_000_000_000)
+      return { result: { error: 'Give a positive amount.' } };
+    const expenseType = a.type === 'credit' ? 'credit' : 'debit';
+    const day = str(a.date, 10);
+    const today = new Date().toLocaleDateString('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }); // YYYY-MM-DD
+    // today → now · another day → noon that day
+    let date =
+      DAY.test(day) && day !== today
+        ? new Date(`${day}T12:00:00${TZ_OFFSET}`)
+        : new Date();
+    if (isNaN(date.getTime())) date = new Date();
+    const category = str(a.category, 30) || 'Other';
+    const note = str(a.note, 500);
+    return {
+      action: {
+        id,
+        kind: 'add_expense',
+        title: note || category,
+        amount,
+        expenseType,
+        category,
+        date,
+        status: 'pending',
+      },
+      result: {
+        status: 'waiting_for_user_to_confirm',
+        shown_to_user: {
+          amount,
+          type: expenseType === 'credit' ? 'received' : 'spent',
+          category,
+          date: when(date),
+        },
+      },
+    };
+  }
   if (call.name === 'create_task') {
     const title = str(a.title, 160);
     if (!title) return { result: { error: 'A task needs a title.' } };
@@ -392,10 +573,21 @@ export async function proposeAction(
 
 /** The user said yes → do it (with the server's own stored proposal). Returns the note's id. */
 export async function runAction(
-  notes: NotesService,
+  deps: ToolDeps,
   userId: string,
   action: ChatAction,
 ): Promise<string> {
+  const { notes } = deps;
+  if (action.kind === 'add_expense') {
+    const e = await deps.expenses.create(userId, {
+      amount: action.amount ?? 0,
+      type: action.expenseType ?? 'debit',
+      category: action.category,
+      note: action.title === action.category ? '' : action.title,
+      date: (action.date ? new Date(action.date) : new Date()).toISOString(),
+    });
+    return e._id.toString();
+  }
   if (action.kind === 'complete_task' && action.noteId) {
     await notes.update(userId, action.noteId, { todo: { done: true } });
     return action.noteId;

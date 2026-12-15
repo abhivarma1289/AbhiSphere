@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AiModule } from '../ai/ai.module';
 import { NotesModule } from '../notes/notes.module';
+import { ExpensesModule } from '../expenses/expenses.module';
 import { ConversationsController } from './conversations.controller';
 import { ConversationsService } from './conversations.service';
 import {
@@ -16,6 +17,7 @@ import {
     ]),
     AiModule, // gives us CHAT_PROVIDER
     NotesModule, // gives us NotesService.search() for RAG
+    ExpensesModule, // spending questions + "spent 250 on lunch"
   ],
   controllers: [ConversationsController],
   providers: [ConversationsService],

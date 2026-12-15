@@ -15,7 +15,7 @@ export interface MessageSource {
 /** ✍️ Something the AI proposed to save — a card with Save / Cancel. Nothing is saved until you confirm. */
 export interface ChatAction {
   id: string;
-  kind: "create_task" | "create_note" | "complete_task";
+  kind: "create_task" | "create_note" | "complete_task" | "add_expense";
   title: string;
   content?: string;
   dueAt?: string;
@@ -23,6 +23,11 @@ export interface ChatAction {
   /** create_task: 🔔 reminder settings the AI proposed */
   remind?: Remind;
   noteId?: string;
+  /** add_expense: 💸 */
+  amount?: number;
+  expenseType?: "debit" | "credit";
+  category?: string;
+  date?: string;
   status: "pending" | "saving" | "saved" | "cancelled";
   resultNoteId?: string;
 }

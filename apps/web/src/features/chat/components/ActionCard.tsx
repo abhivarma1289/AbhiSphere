@@ -3,6 +3,8 @@ import AddTaskIcon from "@mui/icons-material/AddTask";
 import NoteAddOutlinedIcon from "@mui/icons-material/NoteAddOutlined";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
+import { money } from "../../expenses/types";
 import type { ChatAction } from "../api";
 import { remindSummary } from "../../notes/todoUtils";
 
@@ -10,6 +12,7 @@ const KIND = {
   create_task: { label: "New task", icon: AddTaskIcon },
   create_note: { label: "New note", icon: NoteAddOutlinedIcon },
   complete_task: { label: "Mark as done", icon: TaskAltIcon },
+  add_expense: { label: "Log expense", icon: PaymentsOutlinedIcon },
 } as const;
 
 const due = (iso: string) =>
@@ -50,7 +53,25 @@ export default function ActionCard({ action, onDecide, onOpen }: Props) {
           <Typography variant="caption" color="text.secondary">
             {label}
           </Typography>
-          <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{action.title}</Typography>
+          {action.kind === "add_expense" ? (
+            <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+              <Box component="span" sx={{ color: action.expenseType === "credit" ? "success.main" : "error.main" }}>
+                {action.expenseType === "credit" ? "+" : "−"}
+                {money(action.amount ?? 0)}
+              </Box>{" "}
+              · {action.title}
+            </Typography>
+          ) : (
+            <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{action.title}</Typography>
+          )}
+          {action.kind === "add_expense" && (
+            <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+              <Chip size="small" label={action.category ?? "Other"} />
+              {action.date && (
+                <Chip size="small" variant="outlined" label={new Date(action.date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })} />
+              )}
+            </Stack>
+          )}
           {action.kind === "create_note" && action.content && (
             <Typography
               variant="body2"

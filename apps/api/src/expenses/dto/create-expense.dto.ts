@@ -1,0 +1,50 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsIn,
+  IsISO8601,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import type { ExpenseType } from '../schemas/expense.schema';
+
+export class CreateExpenseDto {
+  @ApiProperty({ example: 250, description: 'always positive' })
+  @IsNumber({ maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false })
+  @Min(0.01)
+  @Max(1_000_000_000)
+  amount: number;
+
+  @ApiPropertyOptional({ enum: ['debit', 'credit'], default: 'debit' })
+  @IsOptional()
+  @IsIn(['debit', 'credit'])
+  type?: ExpenseType;
+
+  @ApiPropertyOptional({ example: 'Food', default: 'Other' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  category?: string;
+
+  @ApiPropertyOptional({ example: 'Lunch with Ravi' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-15T07:30:00.000Z',
+    description: 'default = now',
+  })
+  @IsOptional()
+  @IsISO8601()
+  date?: string;
+
+  @ApiPropertyOptional({ example: 'INR', default: 'INR' })
+  @IsOptional()
+  @IsIn(['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'])
+  currency?: string;
+}

@@ -44,7 +44,7 @@ const QUICK = [
 const MORE = [
   { to: "/dashboard/ai", label: "AI Tools", hint: "Summarize, translate, rewrite", icon: TranslateOutlinedIcon },
   { to: "/dashboard/meetings", label: "Meetings", hint: "Coming soon", icon: EventNoteOutlinedIcon },
-  { to: "/dashboard/expenses", label: "Expenses", hint: "Coming soon", icon: ReceiptLongOutlinedIcon },
+  { to: "/dashboard/expenses", label: "Expenses", hint: "Spent · received · saved", icon: ReceiptLongOutlinedIcon },
 ];
 
 function timeAgo(iso: string): string {

@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { TasksModule } from './tasks/tasks.module';
 import { NotesModule } from './notes/notes.module';
+import { ExpensesModule } from './expenses/expenses.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { createValidationPipe } from './common/validation';
 import { AiModule } from './ai/ai.module';
@@ -24,6 +25,7 @@ import { UserThrottlerGuard } from './common/user-throttler.guard';
     AuthModule,
     TasksModule,
     NotesModule,
+    ExpensesModule,
     ConversationsModule,
   ],
   controllers: [AppController],
