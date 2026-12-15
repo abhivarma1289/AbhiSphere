@@ -75,3 +75,29 @@ export function streamChatMessage(
 ): Promise<void> {
   return streamSse("/conversations/messages/stream", body, handlers, signal);
 }
+
+/** 🎧 Voice chat: one recorded turn → the words Gemini heard ('' = nothing said). Nothing is saved. */
+export async function transcribeSpeech(clip: Blob, lang: string, signal?: AbortSignal): Promise<string> {
+  const token = await getIdToken();
+  const form = new FormData();
+  form.append("audio", clip, "turn");
+  form.append("lang", lang);
+  const res = await fetch(`${API_URL}/ai/transcribe`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+    signal,
+  });
+  if (!res.ok) {
+    let message = `Couldn't hear that (HTTP ${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.message === "string") message = body.message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(message);
+  }
+  const body = (await res.json()) as { text?: unknown };
+  return typeof body.text === "string" ? body.text : "";
+}

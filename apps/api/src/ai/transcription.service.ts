@@ -46,6 +46,33 @@ Rules:
 ${name ? `- The speaker usually speaks ${name}.\n` : ''}- Also give a short title (3-8 words) that says what the note is about.`;
 }
 
+/** 🎧 Voice chat: one short spoken message → just the words (no title, fast). */
+const UTTERANCE_SCHEMA = {
+  type: 'object',
+  properties: {
+    text: {
+      type: 'string',
+      description: 'Exactly what was said. Empty if there is no speech.',
+    },
+  },
+  required: ['text'],
+};
+
+function buildUtterancePrompt(language?: string): string {
+  const name = language ? LANGUAGE_NAMES[language.slice(0, 2)] : undefined;
+  return `Transcribe this short message someone said to their voice assistant.
+Rules:
+- Write exactly what was said, even if it is a single word like "hi" or "yes". Add punctuation only.
+- Use each language's NATIVE script (Hindi in Devanagari, Telugu in Telugu script, Tamil in Tamil script); English words stay in English letters. Never romanize, never translate.
+- Background noise, coughs or silence only → return empty text. Never guess or invent words.
+${
+  name
+    ? `- The speaker usually speaks ${name}.
+`
+    : ''
+}`;
+}
+
 export interface Transcript {
   title: string;
   transcript: string;
@@ -58,6 +85,39 @@ export interface Transcript {
 @Injectable()
 export class TranscriptionService {
   constructor(@Inject(CHAT_PROVIDER) private readonly chat: ChatProvider) {}
+
+  /** 🎧 Voice chat turn: a few seconds of speech → its words ('' = nothing said). */
+  async transcribeUtterance(audio: {
+    buffer: Buffer;
+    mimeType: string;
+    language?: string;
+  }): Promise<string> {
+    const result = await withAiRetry(
+      () =>
+        this.chat.generate({
+          messages: [
+            {
+              role: 'user',
+              content: buildUtterancePrompt(audio.language),
+              attachments: [{ mimeType: audio.mimeType, data: audio.buffer }],
+            },
+          ],
+          temperature: 0,
+          maxOutputTokens: 400,
+          thinking: 'minimal', // a transcript needs no "thinking" → much faster
+          responseJsonSchema: UTTERANCE_SCHEMA,
+        }),
+      { label: 'transcribe-utterance', retries: 1, maxDelayMs: 5_000 }, // someone is waiting → fail fast
+    );
+    try {
+      const parsed = JSON.parse(result.text) as { text?: unknown };
+      return typeof parsed.text === 'string'
+        ? parsed.text.trim().slice(0, 2000)
+        : '';
+    } catch {
+      throw new AiError('unknown', 'Transcription was not valid JSON');
+    }
+  }
 
   async transcribe(audio: {
     buffer: Buffer;

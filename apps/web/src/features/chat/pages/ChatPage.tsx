@@ -36,11 +36,12 @@ import {
   getConversation,
   listConversations,
   streamChatMessage,
+  transcribeSpeech,
   type ChatMessage,
   type ConversationSummary,
 } from "../api";
 import ConversationList from "../components/ConversationList";
-import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
+import { useVoiceTurn } from "../../voice/useVoiceTurn";
 import { useSpeechLang } from "../../voice/speech-langs";
 import { usePageHeader } from "../../../layouts/header";
 import { useBackButton } from "../../../lib/useBackButton";
@@ -178,7 +179,6 @@ export default function ChatPage() {
   const [voiceNote, setVoiceNote] = useState("");
   const voiceModeRef = useRef(false); // callbacks below need the CURRENT value
   const voicePhaseRef = useRef<VoicePhase>("idle");
-  const heardRef = useRef("");
   const [heard, setHeard] = useState(""); // captions: what you said
   const [aiCaption, setAiCaption] = useState(""); // captions: the AI sentence being spoken
   const setPhase = (p: VoicePhase) => {
@@ -191,41 +191,57 @@ export default function ChatPage() {
     setInput((prev) => (prev ? `${prev.trimEnd()} ${text}` : text)),
   );
 
-  // 🎧 Voice mode listener
-  const speech = useSpeechRecognition(
-    (text) => {
-      if (!voiceModeRef.current) return;
-      heardRef.current = `${heardRef.current} ${text}`.trim();
-      setHeard(heardRef.current);
-    },
-    // the mic stopped (you paused) → in Voice mode, that's "send"
-    () => {
-      if (!voiceModeRef.current || voicePhaseRef.current !== "listening") return;
-      const question = heardRef.current.trim();
-      heardRef.current = "";
-      if (question) {
-        playChime("send");
-        void talk(question);
-      }
-      else {
-        setVoiceNote("Didn't catch that — tap to talk");
-        console.info("[voice] nothing heard:", speech.trace);
-        setPhase("idle");
-      }
-    },
-  );
+  // 🎧 Voice mode's ears: our own recorder + "are you talking?" detector → Gemini writes the words.
+  // (The phone's built-in recogniser dropped a lone "hi" / "yes" on Android.)
+  const transcribeRef = useRef<AbortController | null>(null);
+  const voice = useVoiceTurn((clip) => {
+    if (!voiceModeRef.current || voicePhaseRef.current !== "listening") return;
+    if (!clip) {
+      setVoiceNote("Didn't catch that — tap to talk");
+      setPhase("idle");
+      return;
+    }
+    playChime("send");
+    void hearAndTalk(clip);
+  });
+
+  /** The clip → words (server) → the normal voice turn */
+  async function hearAndTalk(clip: Blob) {
+    setPhase("thinking");
+    setHeard("");
+    const controller = new AbortController();
+    transcribeRef.current = controller;
+    let question = "";
+    try {
+      question = (await transcribeSpeech(clip, speechLang, controller.signal)).trim();
+    } catch (e) {
+      if (controller.signal.aborted) return; // cancelled
+      setVoiceNote(e instanceof Error ? e.message : "Couldn't hear that — tap to talk");
+      setPhase("idle");
+      return;
+    } finally {
+      transcribeRef.current = null;
+    }
+    if (!voiceModeRef.current || voicePhaseRef.current !== "thinking") return;
+    if (!question) {
+      setVoiceNote("Didn't catch that — tap to talk");
+      setPhase("idle");
+      return;
+    }
+    setHeard(question); // show what it heard while the AI answers
+    await talk(question);
+  }
 
   function listen() {
     stopSpeaking();
-    heardRef.current = "";
+    transcribeRef.current?.abort();
+    voice.cancel();
     setHeard("");
     setAiCaption("");
     setVoiceNote("");
     setPhase("listening");
-    // chime only when the mic is REALLY recording → a quick "yes" right after it isn't lost
-    // WE end the turn after ~1.2 s of quiet (Android's own "stop when you pause" drops a lone "hi" / "yes")
-    playChime("start"); // same order as dictation (which works well on Android): chime, THEN the mic
-    speech.start(speechLang, { endAfterSilenceMs: 1200 });
+    playChime("start");
+    void voice.start(); // ends by itself ~1 s after you stop talking
   }
 
   /** Voice: the question the notes couldn't answer — waiting for "yes, search outside" */
@@ -264,8 +280,8 @@ export default function ChatPage() {
   }
 
   function startVoiceMode() {
-    if (!speech.supported) {
-      setError("Voice mode needs speech recognition (Chrome on Android, or Safari).");
+    if (!voice.supported) {
+      setError("Voice mode needs a microphone (Chrome on Android, or Safari).");
       return;
     }
     voiceModeRef.current = true;
@@ -279,15 +295,17 @@ export default function ChatPage() {
     setVoiceMode(false);
     setPhase("idle");
     setVoiceNote("");
-    if (speech.listening) speech.stop();
+    transcribeRef.current?.abort();
+    voice.release(); // mic fully off
     stopSpeaking();
   }
 
   /** The big orb: talk / send now / cancel thinking / interrupt and talk */
   function onOrb() {
     const p = voicePhaseRef.current;
-    if (p === "listening") speech.stop(); // → onEnd → send
+    if (p === "listening") voice.stop(); // → send what you said now
     else if (p === "thinking") {
+      transcribeRef.current?.abort();
       stop(); // cancel the answer
       setPhase("idle");
     } else listen(); // idle, or speaking → interrupt and talk
@@ -296,11 +314,10 @@ export default function ChatPage() {
   /** The mic button: listening → pause (nothing is sent) · otherwise → talk */
   function onMic() {
     if (voicePhaseRef.current === "listening") {
-      heardRef.current = "";
       setHeard("");
-      setPhase("idle"); // first, so the mic's "ended" event doesn't send anything
+      setPhase("idle");
       playChime("stop");
-      speech.stop();
+      voice.cancel(); // throw the recording away
     } else listen();
   }
 
@@ -334,7 +351,8 @@ export default function ChatPage() {
   useEffect(() => () => {
     voiceModeRef.current = false;
     stopSpeaking();
-  }, []);
+    voice.release();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshList = useCallback(async () => {
     try {
@@ -717,9 +735,9 @@ export default function ChatPage() {
             {error}
           </Alert>
         )}
-        {speech.error && (
+        {voice.error && (
           <Alert severity="warning" sx={{ mt: 1 }}>
-            {speech.error}
+            {voice.error}
           </Alert>
         )}
 
@@ -791,7 +809,7 @@ export default function ChatPage() {
                   <IconButton aria-label="stop" onClick={stop} sx={roundButton}>
                     <StopIcon />
                   </IconButton>
-                ) : input.trim() || !speech.supported ? (
+                ) : input.trim() || !voice.supported ? (
                   <IconButton aria-label="send" type="submit" disabled={!input.trim()} sx={roundButton}>
                     <ArrowUpwardIcon />
                   </IconButton>
@@ -812,13 +830,13 @@ export default function ChatPage() {
       <VoiceScreen
         open={voiceMode}
         phase={voicePhase}
-        heard={[heard, speech.interim].filter(Boolean).join(" ")}
+        heard={heard}
+        talking={voice.talking}
         aiCaption={aiCaption}
-        note={voiceNote || speech.error}
-        debug={voiceNote ? speech.trace : ""}
+        note={voiceNote || voice.error}
         useNotes={useNotes}
         offer={voiceOffer ? { label: "Search outside my notes", onClick: () => {
-                if (speech.listening) speech.stop(); // the tap IS the answer — stop listening
+                voice.cancel(); // the tap IS the answer — stop listening
                 void talk("yes");
               } } : undefined}
         onOrb={onOrb}

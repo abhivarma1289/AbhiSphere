@@ -39,7 +39,7 @@ type Props = {
   heard: string; // live words while YOU speak
   aiCaption: string; // the sentence the AI is saying now
   note?: string; // e.g. "Didn't catch that"
-  debug?: string; // 🔍 temporary: what the mic did (start → mic-on → speech → end)
+  talking?: boolean; // your voice is coming in right now (the sphere reacts)
   useNotes: boolean;
   /** e.g. "Search outside my notes" after the notes had no answer */
   offer?: { label: string; onClick: () => void };
@@ -62,10 +62,11 @@ const glass = {
  * 🎧 Full-screen voice conversation — clean, dark, one glowing sphere.
  * Warm sphere = you're talking · cool sphere = the AI is talking.
  */
-export default function VoiceScreen({ open, phase, heard, aiCaption, note, debug, useNotes, offer, onOrb, onMic, onExit }: Props) {
+export default function VoiceScreen({ open, phase, heard, aiCaption, note, talking, useNotes, offer, onOrb, onMic, onExit }: Props) {
   useBackButton(open, onExit); // 📱 phone Back = end
   const p = PALETTE[phase];
-  const sp = SPEED[phase];
+  // your voice coming in → the sphere swells and moves faster (so you SEE it's hearing you)
+  const sp = phase === "listening" && talking ? { flow: 3, breathe: 0.7, scale: 1.1 } : SPEED[phase];
 
   // keep the PREVIOUS AI sentence (shown dimmed above the current one)
   const [prevCaption, setPrevCaption] = useState("");
@@ -205,7 +206,7 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, debug
           </Typography>
         )}
         {phase === "listening" && (
-          <Typography sx={captionSx}>{heard || <Box component="span" sx={{ color: "rgba(255,255,255,.4)" }}>Go ahead, I'm listening…</Box>}</Typography>
+          <Typography sx={captionSx}>{heard || <Box component="span" sx={{ color: "rgba(255,255,255,.4)" }}>{talking ? "I'm hearing you…" : "Go ahead, I'm listening…"}</Box>}</Typography>
         )}
         {phase === "speaking" && (
           <Typography key={aiCaption} sx={{ ...captionSx, animation: "vsIn .35s ease-out", "@keyframes vsIn": { from: { opacity: 0, transform: "translateY(6px)" } } }}>
@@ -213,11 +214,18 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, debug
             {aiCaption}
           </Typography>
         )}
-        {phase === "thinking" && <Typography sx={{ fontSize: 16, color: "rgba(255,255,255,.45)" }}>{useNotes ? "Looking through your notes…" : "Thinking…"}</Typography>}
+        {phase === "thinking" && (
+          <Box>
+            {/* what it heard (from the server) — so you know it understood you */}
+            {heard && <Typography sx={{ ...captionSx, color: "rgba(255,255,255,.6)", mb: 1.5 }}>“{heard}”</Typography>}
+            <Typography sx={{ fontSize: 16, color: "rgba(255,255,255,.45)" }}>
+              {!heard ? "Catching that…" : useNotes ? "Looking through your notes…" : "Thinking…"}
+            </Typography>
+          </Box>
+        )}
         {phase === "idle" && (
           <Box>
             <Typography sx={{ fontSize: 16, color: "rgba(255,255,255,.45)" }}>{note || "Tap the sphere or the mic to talk"}</Typography>
-            {debug && <Typography sx={{ mt: 1.5, fontSize: 11, fontFamily: "monospace", color: "rgba(255,255,255,.35)" }}>{debug}</Typography>}
           </Box>
         )}
       </Box>

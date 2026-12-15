@@ -1,4 +1,4 @@
-import { ApiError, GoogleGenAI } from '@google/genai';
+import { ApiError, GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { Content, GenerateContentConfig, Part } from '@google/genai';
 import {
   AiError,
@@ -136,6 +136,9 @@ function toGeminiConfig(request: ChatRequest): GenerateContentConfig {
     ...(request.system ? { systemInstruction: request.system } : {}),
     temperature: request.temperature,
     maxOutputTokens: request.maxOutputTokens,
+    ...(request.thinking === 'minimal'
+      ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+      : {}),
     ...(request.tools?.length
       ? {
           tools: [

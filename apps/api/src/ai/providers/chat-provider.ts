@@ -55,6 +55,8 @@ export interface ChatRequest {
   maxOutputTokens?: number;
   responseJsonSchema?: Record<string, unknown>;
   tools?: ToolDefinition[]; // tools the AI may call this turn
+  /** 'minimal' = answer fast, (almost) no thinking — for simple jobs like transcripts */
+  thinking?: 'minimal';
 }
 
 export interface TokenUsage {
