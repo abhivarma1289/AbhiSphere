@@ -42,11 +42,12 @@ import {
 } from "../api";
 import ConversationList from "../components/ConversationList";
 import { useVoiceTurn } from "../../voice/useVoiceTurn";
+import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
 import { useSpeechLang } from "../../voice/speech-langs";
 import { usePageHeader } from "../../../layouts/header";
 import { useBackButton } from "../../../lib/useBackButton";
 import SpeakButton from "../../voice/SpeakButton";
-import { speakText, stopSpeaking } from "../../voice/speaker";
+import { speakStream, stopSpeaking } from "../../voice/speaker";
 import { playChime } from "../../voice/sounds";
 import VoiceScreen, { type VoicePhase } from "../components/VoiceScreen";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
@@ -191,11 +192,48 @@ export default function ChatPage() {
     setInput((prev) => (prev ? `${prev.trimEnd()} ${text}` : text)),
   );
 
-  // 🎧 Voice mode's ears: our own recorder + "are you talking?" detector → Gemini writes the words.
-  // (The phone's built-in recogniser dropped a lone "hi" / "yes" on Android.)
+  // 🎧 Voice mode's ears — a HYBRID, both listen at the same time:
+  //   ⚡ the phone's built-in recogniser → fast + accurate, live words (the normal path)
+  //   🎙️ our own recorder → only used when the recogniser caught NOTHING (Android drops a lone "hi" / "yes");
+  //      then Gemini writes down that clip.
   const transcribeRef = useRef<AbortController | null>(null);
+  const heardRef = useRef(""); // words from the built-in recogniser this turn
+  const recognizerOnRef = useRef(false); // is the built-in recogniser still running this turn?
+  const clipRef = useRef<Blob | null | undefined>(undefined); // the recorder's clip (undefined = still recording)
+
+  const speech = useSpeechRecognition(
+    (text) => {
+      if (!voiceModeRef.current || voicePhaseRef.current !== "listening") return;
+      heardRef.current = `${heardRef.current} ${text}`.trim();
+      setHeard(heardRef.current);
+    },
+    () => {
+      recognizerOnRef.current = false;
+      if (!voiceModeRef.current || voicePhaseRef.current !== "listening") return;
+      const question = heardRef.current.trim();
+      if (question) {
+        // ⚡ fast path: it understood you → send now, drop the recording
+        voice.cancel();
+        playChime("send");
+        void talk(question);
+        return;
+      }
+      // caught nothing → the recorder decides (it may have your "hi")
+      if (clipRef.current !== undefined) fallbackToClip(clipRef.current);
+      // else the recorder is still listening → its turn-end comes later
+    },
+  );
+
   const voice = useVoiceTurn((clip) => {
     if (!voiceModeRef.current || voicePhaseRef.current !== "listening") return;
+    clipRef.current = clip;
+    // the recogniser may still be finishing your words → let it answer first (its end handler decides)
+    if (recognizerOnRef.current) speech.stop();
+    else if (!heardRef.current.trim()) fallbackToClip(clip);
+  });
+
+  /** Fallback: the recorder's clip → Gemini → words */
+  function fallbackToClip(clip: Blob | null) {
     if (!clip) {
       setVoiceNote("Didn't catch that — tap to talk");
       setPhase("idle");
@@ -203,7 +241,7 @@ export default function ChatPage() {
     }
     playChime("send");
     void hearAndTalk(clip);
-  });
+  }
 
   /** The clip → words (server) → the normal voice turn */
   async function hearAndTalk(clip: Blob) {
@@ -232,16 +270,26 @@ export default function ChatPage() {
     await talk(question);
   }
 
+  /** Stops both ears without sending anything */
+  function stopEars() {
+    voice.cancel();
+    if (recognizerOnRef.current) speech.stop(); // its end handler ignores it (phase is no longer "listening")
+  }
+
   function listen() {
     stopSpeaking();
     transcribeRef.current?.abort();
-    voice.cancel();
+    stopEars();
+    heardRef.current = "";
+    clipRef.current = undefined;
     setHeard("");
     setAiCaption("");
     setVoiceNote("");
     setPhase("listening");
     playChime("start");
-    void voice.start(); // ends by itself ~1 s after you stop talking
+    recognizerOnRef.current = true;
+    speech.start(speechLang, { continuous: false }); // ⚡ ends by itself when you pause
+    void voice.start(); // 🎙️ backup recording
   }
 
   /** Voice: the question the notes couldn't answer — waiting for "yes, search outside" */
@@ -263,20 +311,28 @@ export default function ChatPage() {
       notes = false;
     }
     setPhase("thinking");
-    const answer = await send(question, notes);
+    // 🗣️ start talking after the FIRST sentence, while the rest is still arriving
+    const mouth = speakStream(speechLang, {
+      id: "voice-mode",
+      onSentence: (sentence) => {
+        if (voicePhaseRef.current === "thinking") setPhase("speaking");
+        setAiCaption(sentence); // karaoke-style captions
+      },
+      onEnd: () => voiceModeRef.current && listen(), // 🔁 conversation continues
+    });
+    const answer = await send(question, notes, (soFar) => {
+      if (voiceModeRef.current) mouth.push(soFar);
+    });
     if (!voiceModeRef.current) return;
     if (!answer) {
+      stopSpeaking();
       setPhase("idle");
       return;
     }
     const offer = notes && notFoundInNotes(answer);
     if (offer) setOffer(question);
-    setPhase("speaking");
-    speakText(offer ? `${answer} Want me to search outside your notes? Say yes.` : answer, speechLang, {
-      id: "voice-mode",
-      onSentence: setAiCaption, // karaoke-style captions
-      onEnd: () => voiceModeRef.current && listen(), // 🔁 conversation continues
-    });
+    if (voicePhaseRef.current === "thinking") setPhase("speaking");
+    mouth.finish(offer ? `${answer} Want me to search outside your notes? Say yes.` : answer);
   }
 
   function startVoiceMode() {
@@ -296,6 +352,7 @@ export default function ChatPage() {
     setPhase("idle");
     setVoiceNote("");
     transcribeRef.current?.abort();
+    if (recognizerOnRef.current) speech.stop();
     voice.release(); // mic fully off
     stopSpeaking();
   }
@@ -303,9 +360,13 @@ export default function ChatPage() {
   /** The big orb: talk / send now / cancel thinking / interrupt and talk */
   function onOrb() {
     const p = voicePhaseRef.current;
-    if (p === "listening") voice.stop(); // → send what you said now
-    else if (p === "thinking") {
+    if (p === "listening") {
+      // "I'm done" → the recogniser delivers its words; the recorder hands over its clip as a backup
+      voice.stop();
+      if (recognizerOnRef.current) speech.stop();
+    } else if (p === "thinking") {
       transcribeRef.current?.abort();
+      stopSpeaking();
       stop(); // cancel the answer
       setPhase("idle");
     } else listen(); // idle, or speaking → interrupt and talk
@@ -317,7 +378,7 @@ export default function ChatPage() {
       setHeard("");
       setPhase("idle");
       playChime("stop");
-      voice.cancel(); // throw the recording away
+      stopEars(); // throw the recording away
     } else listen();
   }
 
@@ -397,7 +458,7 @@ export default function ChatPage() {
   }
 
   /** Sends a message and streams the answer. Returns the full answer ('' if it failed). */
-  async function send(text = input, notes = useNotes): Promise<string> {
+  async function send(text = input, notes = useNotes, onSoFar?: (answerSoFar: string) => void): Promise<string> {
     const message = text.trim();
     if (!message || streaming) return "";
     let answer = "";
@@ -419,6 +480,7 @@ export default function ChatPage() {
         },
         onChunk: (piece) => {
           answer += piece;
+          onSoFar?.(answer);
           setMessages((prev) => {
             const copy = [...prev];
             const last = copy[copy.length - 1];
@@ -830,13 +892,13 @@ export default function ChatPage() {
       <VoiceScreen
         open={voiceMode}
         phase={voicePhase}
-        heard={heard}
+        heard={[heard, speech.interim].filter(Boolean).join(" ")}
         talking={voice.talking}
         aiCaption={aiCaption}
         note={voiceNote || voice.error}
         useNotes={useNotes}
         offer={voiceOffer ? { label: "Search outside my notes", onClick: () => {
-                voice.cancel(); // the tap IS the answer — stop listening
+                stopEars(); // the tap IS the answer — stop listening
                 void talk("yes");
               } } : undefined}
         onOrb={onOrb}

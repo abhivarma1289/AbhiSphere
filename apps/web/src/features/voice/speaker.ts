@@ -100,6 +100,79 @@ export function speakText(
   });
 }
 
+/**
+ * 🗣️ Speak an answer WHILE it is still streaming in: each sentence is read as soon as it's complete,
+ * so the AI starts talking after its first sentence instead of after the whole answer.
+ *   const talk = speakStream("en-IN", { id, onSentence, onEnd });
+ *   talk.push(answerSoFar)   // call on every chunk
+ *   talk.finish(fullAnswer)  // reads the rest; onEnd fires when the LAST sentence ends
+ */
+export function speakStream(
+  preferredLang: string,
+  {
+    id,
+    onEnd,
+    onSentence,
+  }: { id: string; onEnd?: () => void; onSentence?: (sentence: string) => void },
+) {
+  if (!speechSupported) return { push: () => {}, finish: () => onEnd?.() };
+  const synth = window.speechSynthesis;
+  setOwner(null);
+  synth.cancel();
+  setOwner(id);
+
+  const { tone, rate } = getVoicePrefs();
+  let lang: string | undefined;
+  let voice: SpeechSynthesisVoice | undefined;
+  let spoken = 0; // sentences already queued
+  let pending = 0; // queued but not finished
+  let finished = false;
+  let ended = false;
+
+  const maybeEnd = () => {
+    if (!finished || pending > 0 || ended || currentOwner !== id) return;
+    ended = true;
+    setOwner(null);
+    onEnd?.();
+  };
+  const say = (sentence: string) => {
+    if (currentOwner !== id) return; // stopped / replaced
+    lang ??= langForText(sentence, preferredLang); // the first sentence decides the voice
+    voice ??= pickVoice(lang);
+    const u = new SpeechSynthesisUtterance(sentence);
+    u.lang = lang;
+    if (voice) u.voice = voice;
+    u.pitch = TONE_PITCH[tone];
+    u.rate = rate;
+    if (onSentence) u.onstart = () => currentOwner === id && onSentence(sentence);
+    u.onend = () => {
+      pending--;
+      maybeEnd();
+    };
+    u.onerror = () => {
+      pending--;
+      maybeEnd();
+    };
+    pending++;
+    synth.speak(u);
+  };
+
+  return {
+    /** the answer so far → read every sentence that is COMPLETE (the last one may still be growing) */
+    push(textSoFar: string) {
+      const sentences = splitIntoSentences(toSpeakableText(textSoFar));
+      while (spoken < sentences.length - 1) say(sentences[spoken++]);
+    },
+    /** the whole answer → read what's left, then onEnd */
+    finish(fullText: string) {
+      const sentences = splitIntoSentences(toSpeakableText(fullText));
+      while (spoken < sentences.length) say(sentences[spoken++]);
+      finished = true;
+      maybeEnd();
+    },
+  };
+}
+
 export function stopSpeaking() {
   if (!speechSupported) return;
   setOwner(null); // first, so late "end" events from the cancelled queue are ignored
