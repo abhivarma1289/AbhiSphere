@@ -32,7 +32,8 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import { createNote, deleteNote, getNote, updateNote } from "../api";
-import type { Note, TodoPriority } from "../types";
+import type { Note, Remind, TodoPriority } from "../types";
+import RemindersEditor from "../components/RemindersEditor";
 import OriginalFile from "../components/OriginalFile";
 import SpeakButton from "../../voice/SpeakButton";
 import { usePageHeader } from "../../../layouts/header";
@@ -55,7 +56,7 @@ export default function NoteEditorPage() {
   const [tagDraft, setTagDraft] = useState("");
   const [pinned, setPinned] = useState(false);
   // ✅ the to-do part (null = a plain note). Due is kept as the <input type="datetime-local"> text.
-  const [todo, setTodo] = useState<{ done: boolean; due: string; priority: TodoPriority } | null>(null);
+  const [todo, setTodo] = useState<{ done: boolean; due: string; priority: TodoPriority; remind?: Remind } | null>(null);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -71,7 +72,7 @@ export default function NoteEditorPage() {
         setContent(n.content);
         setTags(n.tags);
         setPinned(n.pinned);
-        setTodo(n.todo ? { done: n.todo.done, due: toLocalInput(n.todo.dueAt), priority: n.todo.priority } : null);
+        setTodo(n.todo ? { done: n.todo.done, due: toLocalInput(n.todo.dueAt), priority: n.todo.priority, remind: n.todo.remind } : null);
       })
       .catch(() => setError("This note no longer exists."))
       .finally(() => setLoading(false));
@@ -82,8 +83,10 @@ export default function NoteEditorPage() {
     leaving.current = true;
     navigate("/dashboard/notes");
   };
-  const todoKey = (t: typeof todo) => (t ? `${t.done}|${t.due}|${t.priority}` : "none");
-  const savedTodo = note?.todo ? { done: note.todo.done, due: toLocalInput(note.todo.dueAt), priority: note.todo.priority } : null;
+  const todoKey = (t: typeof todo) => (t ? `${t.done}|${t.due}|${t.priority}|${JSON.stringify(t.remind ?? null)}` : "none");
+  const savedTodo = note?.todo
+    ? { done: note.todo.done, due: toLocalInput(note.todo.dueAt), priority: note.todo.priority, remind: note.todo.remind }
+    : null;
   const changed = isNew
     ? !!(title.trim() || content.trim())
     : !!note &&
@@ -116,7 +119,16 @@ export default function NoteEditorPage() {
         tags,
         pinned,
         // task → send it · plain note → null clears an old to-do (new notes simply have none)
-        todo: todo ? { done: todo.done, priority: todo.priority, dueAt: todo.due ? new Date(todo.due).toISOString() : null } : isNew ? undefined : null,
+        todo: todo
+          ? {
+              done: todo.done,
+              priority: todo.priority,
+              dueAt: todo.due ? new Date(todo.due).toISOString() : null,
+              remind: todo.remind ?? null, // 🔔 null = the default (at due time)
+            }
+          : isNew
+            ? undefined
+            : null,
       };
       if (isNew) await createNote(input);
       else await updateNote(id!, input);
@@ -246,6 +258,8 @@ export default function NoteEditorPage() {
                   />
                 ))}
               </Stack>
+              {/* 🔔 reminders: at due · before · repeat until done · custom */}
+              <RemindersEditor value={todo.remind} hasDue={!!todo.due} onChange={(remind) => setTodo({ ...todo, remind })} />
               <Tooltip title="Not a task (keep as a plain note)">
                 <IconButton size="small" onClick={() => setTodo(null)} aria-label="remove task">
                   <CloseIcon fontSize="small" />

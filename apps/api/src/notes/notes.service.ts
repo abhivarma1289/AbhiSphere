@@ -12,6 +12,7 @@ import { Collection, FilterQuery, Model } from 'mongoose';
 import { FileSource, Note, NoteDocument, Todo } from './schemas/note.schema';
 import { Task, TaskDocument } from '../tasks/schemas/task.schema';
 import type { TodoDto } from './dto/todo.dto';
+import { normalizeRemind } from './remind';
 import { NoteChunk, NoteChunkDocument } from './schemas/note-chunk.schema';
 import { chunkText } from './chunking';
 import {
@@ -51,10 +52,17 @@ function toTodo(input: TodoDto, current?: Todo): Todo {
       : input.dueAt
         ? new Date(input.dueAt)
         : undefined;
+  const remind =
+    input.remind === undefined
+      ? current?.remind // not sent → keep
+      : input.remind
+        ? normalizeRemind(input.remind)
+        : undefined; // null → back to the default
   return {
     done,
     priority: input.priority ?? current?.priority ?? 'medium',
     ...(dueAt ? { dueAt } : {}),
+    ...(remind ? { remind } : {}),
     ...(done
       ? { doneAt: current?.done ? (current.doneAt ?? new Date()) : new Date() }
       : {}),

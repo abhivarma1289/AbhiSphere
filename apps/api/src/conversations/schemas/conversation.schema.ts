@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import type { ChatRole } from '../../ai/providers/chat-provider';
+import { Remind, RemindSchema } from '../../notes/schemas/note.schema';
 
 /** A note the AI used for an answer (RAG). Only id + title — not the text. */
 @Schema({ _id: false })
@@ -36,6 +37,10 @@ export class StoredAction {
 
   @Prop({ enum: ['low', 'medium', 'high'] })
   priority?: 'low' | 'medium' | 'high';
+
+  /** create_task: 🔔 reminder settings (N13) */
+  @Prop({ type: RemindSchema, default: undefined })
+  remind?: Remind;
 
   @Prop()
   noteId?: string;

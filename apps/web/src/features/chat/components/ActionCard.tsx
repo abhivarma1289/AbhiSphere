@@ -4,6 +4,7 @@ import NoteAddOutlinedIcon from "@mui/icons-material/NoteAddOutlined";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import type { ChatAction } from "../api";
+import { remindSummary } from "../../notes/todoUtils";
 
 const KIND = {
   create_task: { label: "New task", icon: AddTaskIcon },
@@ -62,6 +63,7 @@ export default function ActionCard({ action, onDecide, onOpen }: Props) {
           {action.kind === "create_task" && (
             <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
               <Chip size="small" label={action.dueAt ? `⏰ ${due(action.dueAt)}` : "No due date"} />
+              {action.remind && <Chip size="small" variant="outlined" label={`🔔 ${remindSummary(action.remind, !!action.dueAt)}`} />}
               {action.priority === "high" && <Chip size="small" color="error" variant="outlined" label="High priority" />}
               {action.priority === "low" && <Chip size="small" variant="outlined" label="Low priority" />}
             </Stack>

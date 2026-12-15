@@ -28,6 +28,26 @@ export const FileSourceSchema = SchemaFactory.createForClass(FileSource);
 
 export type TodoPriority = 'low' | 'medium' | 'high';
 
+/** 🔔 Reminder settings of a task (N13) — see notes/remind.ts. Missing = "at the due time". */
+@Schema({ _id: false })
+export class Remind {
+  @Prop({ default: true })
+  atDue: boolean;
+
+  @Prop({ type: [Number], default: [] })
+  before: number[]; // minutes before the due time
+
+  @Prop()
+  everyMin?: number; // repeat every N minutes…
+
+  @Prop({ type: String, enum: ['done', 'due'] })
+  until?: 'done' | 'due'; // …until ticked off / until the due time
+
+  @Prop({ type: [Date], default: [] })
+  custom: Date[];
+}
+export const RemindSchema = SchemaFactory.createForClass(Remind);
+
 /**
  * ✅ The to-do part of a note (Wave 2 "One Vault"). A note WITH `todo` is a task:
  * it can be ticked off, have a due time and a priority — and it's still a searchable note.
@@ -45,6 +65,9 @@ export class Todo {
 
   @Prop({ type: String, enum: ['low', 'medium', 'high'], default: 'medium' })
   priority: TodoPriority;
+
+  @Prop({ type: RemindSchema, default: undefined })
+  remind?: Remind;
 }
 export const TodoSchema = SchemaFactory.createForClass(Todo);
 

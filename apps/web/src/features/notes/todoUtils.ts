@@ -1,4 +1,4 @@
-import type { Note } from "./types";
+import type { Note, Remind } from "./types";
 
 /** midnight today / end of today — in the user's own timezone */
 export function startOfToday(): Date {
@@ -45,4 +45,22 @@ export function toLocalInput(iso?: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 10 → "10 min" · 60 → "1 h" · 1440 → "1 day" */
+export function spanLabel(min: number): string {
+  if (min % 1440 === 0) return `${min / 1440} day${min > 1440 ? "s" : ""}`;
+  if (min % 60 === 0) return `${min / 60} h`;
+  return `${min} min`;
+}
+
+/** 🔔 "At due · 30 min before · Every 1 h till done" (no settings = the default "At due time") */
+export function remindSummary(r: Remind | undefined, hasDue: boolean): string {
+  if (!r) return hasDue ? "At due time" : "No reminder";
+  const parts: string[] = [];
+  if (hasDue && r.atDue) parts.push("At due");
+  if (hasDue) for (const b of r.before) parts.push(`${spanLabel(b)} before`);
+  if (r.everyMin) parts.push(`Every ${spanLabel(r.everyMin)} till ${r.until === "due" ? "due" : "done"}`);
+  if (r.custom.length) parts.push(`${r.custom.length} custom`);
+  return parts.join(" · ") || "No reminder";
 }

@@ -25,11 +25,28 @@ export interface Note {
 
 export type TodoPriority = "low" | "medium" | "high";
 
+/**
+ * 🔔 Reminder settings of a task (N13). Missing = just "at the due time".
+ * Stored now — notifications start arriving in Wave 5 (scheduler + push).
+ */
+export interface Remind {
+  atDue: boolean;
+  /** minutes before the due time: 10 · 30 · 60 · 1440 */
+  before: number[];
+  /** repeat every N minutes… */
+  everyMin?: number;
+  /** …until ticked off ("done") or until the due time ("due") */
+  until?: "done" | "due";
+  /** extra exact times (ISO) */
+  custom: string[];
+}
+
 export interface Todo {
   done: boolean;
   dueAt?: string;
   doneAt?: string;
   priority: TodoPriority;
+  remind?: Remind;
 }
 
 /** What we send to change the to-do part. `dueAt: null` = remove the due time. */
@@ -37,6 +54,8 @@ export interface TodoInput {
   done?: boolean;
   dueAt?: string | null;
   priority?: TodoPriority;
+  /** null = back to the default (at the due time) */
+  remind?: Remind | null;
 }
 
 export interface NoteInput {

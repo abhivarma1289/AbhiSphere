@@ -1,5 +1,11 @@
 import type { ToolCall, ToolDefinition } from '../ai/providers/chat-provider';
 import type { NotesService } from '../notes/notes.service';
+import {
+  BEFORE_OPTIONS,
+  describeRemind,
+  normalizeRemind,
+  type RemindValue,
+} from '../notes/remind';
 
 /**
  * 🛠️ Tools the chat AI may call (L4 — tool calling).
@@ -13,7 +19,7 @@ import type { NotesService } from '../notes/notes.service';
  *
  * Safety rules:
  *   - The user id NEVER comes from the AI — it's the verified login token, passed in by our code.
- *   - Read-only for now. Tools that CHANGE data (create / complete a task) will ask the user first.
+ *   - Tools that CHANGE data (create / complete a task) only PROPOSE — the user confirms first.
  *   - Arguments are validated here; the AI can send anything.
  */
 
@@ -145,6 +151,7 @@ async function listTasks(
     done: n.todo?.done ?? false,
     due: n.todo?.dueAt ? when(new Date(n.todo.dueAt)) : 'no due date',
     priority: n.todo?.priority ?? 'normal',
+    reminders: describeRemind(n.todo?.remind, !!n.todo?.dueAt),
     details: (n.content ?? '').slice(0, 200),
   }));
 
@@ -180,6 +187,7 @@ export interface ChatAction {
   content?: string;
   dueAt?: Date;
   priority?: 'low' | 'medium' | 'high';
+  remind?: RemindValue; // create_task: 🔔 reminder settings (N13)
   noteId?: string; // complete_task: which task
   status: 'pending' | 'saving' | 'saved' | 'cancelled';
   resultNoteId?: string; // after saving: the note that was created / completed
@@ -216,6 +224,23 @@ export const CREATE_TOOLS: ToolDefinition[] = [
             'Due time, 24-hour HH:MM (omit if no time; needs due_date)',
         },
         priority: { type: 'string', enum: ['low', 'medium', 'high'] },
+        remind_before_minutes: {
+          type: 'array',
+          items: { type: 'integer', enum: [...BEFORE_OPTIONS] },
+          description:
+            'Extra reminders BEFORE the due time, in minutes (10, 30, 60, 1440 = 1 day). Only if the user asks.',
+        },
+        repeat_every_minutes: {
+          type: 'integer',
+          description:
+            'Keep reminding every N minutes (15–1440), e.g. 60 for "every hour". Only if the user asks.',
+        },
+        repeat_until: {
+          type: 'string',
+          enum: ['done', 'due'],
+          description:
+            'done = keep repeating until the task is ticked off (default) · due = repeat only up to the due time',
+        },
       },
       required: ['title'],
     },
@@ -280,6 +305,23 @@ export async function proposeAction(
     }
     const priority =
       a.priority === 'low' || a.priority === 'high' ? a.priority : 'medium';
+    const wantsRemind =
+      Array.isArray(a.remind_before_minutes) ||
+      typeof a.repeat_every_minutes === 'number';
+    const remind = wantsRemind
+      ? normalizeRemind({
+          before: Array.isArray(a.remind_before_minutes)
+            ? a.remind_before_minutes.filter(
+                (m): m is number => typeof m === 'number',
+              )
+            : [],
+          everyMin:
+            typeof a.repeat_every_minutes === 'number'
+              ? a.repeat_every_minutes
+              : null,
+          until: a.repeat_until === 'due' ? 'due' : 'done',
+        })
+      : undefined;
     const action: ChatAction = {
       id,
       kind: 'create_task',
@@ -287,6 +329,7 @@ export async function proposeAction(
       content: str(a.details, 5000) || undefined,
       dueAt,
       priority,
+      ...(remind ? { remind } : {}),
       status: 'pending',
     };
     return {
@@ -297,6 +340,7 @@ export async function proposeAction(
           title,
           due: dueAt ? when(dueAt) : 'no due date',
           priority,
+          reminders: describeRemind(remind, !!dueAt),
         },
       },
     };
@@ -365,6 +409,16 @@ export async function runAction(
             done: false,
             dueAt: action.dueAt?.toISOString() ?? null,
             priority: action.priority ?? 'medium',
+            ...(action.remind
+              ? {
+                  remind: {
+                    ...action.remind,
+                    custom: action.remind.custom.map((d) =>
+                      new Date(d).toISOString(),
+                    ),
+                  },
+                }
+              : {}),
           },
         }
       : {}),

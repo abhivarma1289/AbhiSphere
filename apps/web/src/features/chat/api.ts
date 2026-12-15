@@ -1,5 +1,6 @@
 import { getIdToken } from "../../lib/authToken";
 import { streamSse, type StreamHandlers } from "../ai/api";
+import type { Remind } from "../notes/types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
@@ -19,6 +20,8 @@ export interface ChatAction {
   content?: string;
   dueAt?: string;
   priority?: "low" | "medium" | "high";
+  /** create_task: 🔔 reminder settings the AI proposed */
+  remind?: Remind;
   noteId?: string;
   status: "pending" | "saving" | "saved" | "cancelled";
   resultNoteId?: string;
