@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, ButtonBase, Dialog, IconButton, Stack, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Dialog, IconButton, Stack, Typography } from "@mui/material";
+import TravelExploreIcon from "@mui/icons-material/TravelExplore";
+import { stopSpeaking } from "../../voice/speaker";
 import CloseIcon from "@mui/icons-material/Close";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
@@ -38,6 +40,8 @@ type Props = {
   aiCaption: string; // the sentence the AI is saying now
   note?: string; // e.g. "Didn't catch that"
   useNotes: boolean;
+  /** e.g. "Search outside my notes" after the notes had no answer */
+  offer?: { label: string; onClick: () => void };
   onOrb: () => void; // talk / send now / interrupt
   onMic: () => void; // pause ↔ listen
   onExit: () => void;
@@ -57,7 +61,7 @@ const glass = {
  * 🎧 Full-screen voice conversation — clean, dark, one glowing sphere.
  * Warm sphere = you're talking · cool sphere = the AI is talking.
  */
-export default function VoiceScreen({ open, phase, heard, aiCaption, note, useNotes, onOrb, onMic, onExit }: Props) {
+export default function VoiceScreen({ open, phase, heard, aiCaption, note, useNotes, offer, onOrb, onMic, onExit }: Props) {
   useBackButton(open, onExit); // 📱 phone Back = end
   const p = PALETTE[phase];
   const sp = SPEED[phase];
@@ -213,6 +217,31 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, useNo
           <Typography sx={{ fontSize: 16, color: "rgba(255,255,255,.45)" }}>{note || "Tap the sphere or the mic to talk"}</Typography>
         )}
       </Box>
+
+      {/* a one-tap offer — same as saying "yes" */}
+      {offer && phase !== "thinking" && (
+        <Box sx={{ display: "flex", justifyContent: "center", position: "relative", px: 2, pb: 1.5 }}>
+          <Button
+            onClick={() => {
+              stopSpeaking();
+              offer.onClick();
+            }}
+            startIcon={<TravelExploreIcon />}
+            sx={{
+              color: "#fff",
+              textTransform: "none",
+              borderRadius: 6,
+              px: 2.25,
+              bgcolor: "rgba(255,255,255,.10)",
+              border: "1px solid rgba(255,255,255,.16)",
+              backdropFilter: "blur(10px)",
+              "&:hover": { bgcolor: "rgba(255,255,255,.18)" },
+            }}
+          >
+            {offer.label}
+          </Button>
+        </Box>
+      )}
 
       {/* controls */}
       <Stack direction="row" justifyContent="center" spacing={3.5} sx={{ position: "relative", pt: 1, pb: "calc(40px + env(safe-area-inset-bottom))" }}>

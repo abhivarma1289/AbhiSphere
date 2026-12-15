@@ -29,6 +29,7 @@ import { useSearchParams } from "react-router-dom";
 import { getAuth } from "firebase/auth";
 import { setAmbientBusy } from "../../../theme/ambient";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
+import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import {
   deleteAllConversations,
   deleteConversation,
@@ -73,6 +74,12 @@ const SUGGESTIONS = [
   "Explain embeddings like I'm 10",
   "Give me a quick healthy dinner idea",
 ];
+
+/** Notes mode answered "I couldn't find that in your notes." → offer to ask the normal AI instead */
+const notFoundInNotes = (text: string) => /couldn['’]t find (that|this|it|anything)[^.]*in your notes/i.test(text);
+/** Voice: "yes" / "yeah" / "sure" / "haan" … → accept the offer */
+const saidYes = (text: string) =>
+  /^(yes|yeah|yep|yup|ok|okay|sure|please|go ahead|do it|search|haan|ha|han|ji|haa)\b/i.test(text.trim());
 
 /** "…saving [1] and [3]." → {1, 3} — which sources the answer really used. */
 function citedNumbers(text: string): Set<number> {
@@ -139,6 +146,16 @@ export default function ChatPage() {
       return false;
     }
   });
+  /** Turn "Use my notes" OFF (and remember it) */
+  function notesOff() {
+    setUseNotes(false);
+    try {
+      localStorage.setItem("abhisphere.chat.useNotes", "0");
+    } catch {
+      /* fine */
+    }
+  }
+
   function toggleUseNotes() {
     setUseNotes((on) => {
       try {
@@ -208,17 +225,35 @@ export default function ChatPage() {
     speech.start(speechLang, { continuous: false }); // ends by itself when you pause
   }
 
+  /** Voice: the question the notes couldn't answer — waiting for "yes, search outside" */
+  const pendingOutsideRef = useRef("");
+  const [voiceOffer, setVoiceOffer] = useState("");
+  const setOffer = (q: string) => {
+    pendingOutsideRef.current = q;
+    setVoiceOffer(q);
+  };
+
   /** One voice turn: send → wait for the full answer → read it → listen again. */
-  async function talk(question: string) {
+  async function talk(question: string, notes = useNotes) {
+    // "yes" right after "couldn't find it in your notes" → ask the same question WITHOUT notes
+    const pending = pendingOutsideRef.current;
+    setOffer("");
+    if (pending && notes && saidYes(question)) {
+      notesOff();
+      question = pending;
+      notes = false;
+    }
     setPhase("thinking");
-    const answer = await send(question);
+    const answer = await send(question, notes);
     if (!voiceModeRef.current) return;
     if (!answer) {
       setPhase("idle");
       return;
     }
+    const offer = notes && notFoundInNotes(answer);
+    if (offer) setOffer(question);
     setPhase("speaking");
-    speakText(answer, speechLang, {
+    speakText(offer ? `${answer} Want me to search outside your notes? Say yes.` : answer, speechLang, {
       id: "voice-mode",
       onSentence: setAiCaption, // karaoke-style captions
       onEnd: () => voiceModeRef.current && listen(), // 🔁 conversation continues
@@ -341,7 +376,7 @@ export default function ChatPage() {
   }
 
   /** Sends a message and streams the answer. Returns the full answer ('' if it failed). */
-  async function send(text = input): Promise<string> {
+  async function send(text = input, notes = useNotes): Promise<string> {
     const message = text.trim();
     if (!message || streaming) return "";
     let answer = "";
@@ -356,7 +391,7 @@ export default function ChatPage() {
     controllerRef.current = controller;
 
     await streamChatMessage(
-      { conversationId: activeId ?? undefined, message, useNotes },
+      { conversationId: activeId ?? undefined, message, useNotes: notes },
       {
         onMeta: (data) => {
           if (typeof data.conversationId === "string") setActiveId(data.conversationId);
@@ -398,6 +433,12 @@ export default function ChatPage() {
     controllerRef.current = null;
     void refreshList(); // new chat appears / moves to the top
     return controller.signal.aborted ? "" : answer;
+  }
+
+  /** "Search outside my notes" — notes OFF, same question again to the normal AI */
+  function askOutsideNotes(question: string) {
+    notesOff();
+    void send(question, false);
   }
 
   function stop() {
@@ -624,6 +665,22 @@ export default function ChatPage() {
                           <SpeakButton text={m.content} />
                         </Box>
                       )}
+                      {/* nothing in my notes → one tap to ask the normal AI the same question */}
+                      {!mine &&
+                        i === messages.length - 1 &&
+                        !streaming &&
+                        messages[i - 1]?.role === "user" &&
+                        notFoundInNotes(m.content) && (
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<TravelExploreIcon />}
+                            onClick={() => askOutsideNotes(messages[i - 1].content)}
+                            sx={{ mt: 1, borderRadius: 5, textTransform: "none" }}
+                          >
+                            Search outside my notes
+                          </Button>
+                        )}
                       {/* RAG sources: [1] Note title — tap to open the note */}
                       {!mine && m.sources && m.sources.length > 0 && (
                         <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1 }}>
@@ -756,6 +813,10 @@ export default function ChatPage() {
         aiCaption={aiCaption}
         note={voiceNote || speech.error}
         useNotes={useNotes}
+        offer={voiceOffer ? { label: "Search outside my notes", onClick: () => {
+                if (speech.listening) speech.stop(); // the tap IS the answer — stop listening
+                void talk("yes");
+              } } : undefined}
         onOrb={onOrb}
         onMic={onMic}
         onExit={exitVoiceMode}
