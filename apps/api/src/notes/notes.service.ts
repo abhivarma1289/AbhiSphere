@@ -13,6 +13,7 @@ import { FileSource, Note, NoteDocument, Todo } from './schemas/note.schema';
 import { Task, TaskDocument } from '../tasks/schemas/task.schema';
 import type { TodoDto } from './dto/todo.dto';
 import { normalizeRemind } from './remind';
+import { nextTaskRemind } from '../reminders/next-remind';
 import { NoteChunk, NoteChunkDocument } from './schemas/note-chunk.schema';
 import { chunkText } from './chunking';
 import {
@@ -58,11 +59,29 @@ function toTodo(input: TodoDto, current?: Todo): Todo {
       : input.remind
         ? normalizeRemind(input.remind)
         : undefined; // null → back to the default
+  // ⏰ a snooze survives small edits (priority, done…), but a new due time / new settings start fresh
+  const now = new Date();
+  const snoozeUntil =
+    input.dueAt === undefined &&
+    input.remind === undefined &&
+    current?.snoozeUntil &&
+    current.snoozeUntil > now
+      ? current.snoozeUntil
+      : undefined;
+  // ⏰ Wave 5: the next time the scheduler should ping (nothing for a done task)
+  const nextRemindAt = done
+    ? undefined
+    : nextTaskRemind({ dueAt, remind, snoozeUntil, createdAt: now }, now);
   return {
     done,
     priority: input.priority ?? current?.priority ?? 'medium',
     ...(dueAt ? { dueAt } : {}),
     ...(remind ? { remind } : {}),
+    ...(snoozeUntil ? { snoozeUntil } : {}),
+    ...(nextRemindAt ? { nextRemindAt } : {}),
+    ...(current?.lastRemindedAt
+      ? { lastRemindedAt: current.lastRemindedAt }
+      : {}),
     ...(done
       ? { doneAt: current?.done ? (current.doneAt ?? new Date()) : new Date() }
       : {}),

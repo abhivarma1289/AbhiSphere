@@ -5,6 +5,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddIcon from "@mui/icons-material/Add";
 import type { Remind } from "../types";
 import { remindSummary, spanLabel, toLocalInput } from "../todoUtils";
+import NotificationsCard from "../../notifications/NotificationsCard";
 
 const BEFORE = [10, 30, 60, 1440];
 const REPEAT = [15, 30, 60, 120, 1440];
@@ -158,8 +159,12 @@ export default function RemindersEditor({ value, hasDue, onChange }: Props) {
             )}
           </Stack>
 
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 2.5 }}>
-            Saved with the task. Notifications start arriving once push reminders are switched on (coming soon).
+          {/* 🔔 not on yet on this phone → offer it right here */}
+          <Box sx={{ mt: 2.5 }}>
+            <NotificationsCard compact />
+          </Box>
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+            Saved with the task. Repeats pause from 10 PM to 7 AM.
           </Typography>
           <Stack direction="row" justifyContent="space-between" sx={{ mt: 1.5 }}>
             <Button onClick={() => onChange(undefined)} sx={{ textTransform: "none" }}>

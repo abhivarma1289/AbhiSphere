@@ -7,8 +7,10 @@ import "./config/firebase"; // start Firebase BEFORE anything calls getAuth() (w
 import "./global.css"; // optional plain CSS file for small tweaks
 import { AppThemeProvider } from "./theme/ThemeProvider";
 import { initMotion } from "./lib/motion";
+import { registerServiceWorker } from "./features/notifications/push";
 
 initMotion(); // <html data-motion="full|reduced"> — one switch for every animation
+registerServiceWorker(); // 🔔 reminder notifications (Wave 5)
 
 const cache = createEmotionCache();
 

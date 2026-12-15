@@ -72,7 +72,18 @@ export class Debt {
 
   @Prop()
   splitId?: string; // created by "split a bill" (same id for everyone in that split)
+
+  /** ⏰ Wave 5: next return-date reminder (day before · on the day · 3 and 7 days late) */
+  @Prop({ type: Date })
+  nextRemindAt?: Date;
+
+  @Prop({ type: Date })
+  snoozeUntil?: Date;
 }
 
 export const DebtSchema = SchemaFactory.createForClass(Debt);
 DebtSchema.index({ userId: 1, settledAt: 1, dueAt: 1 });
+DebtSchema.index(
+  { nextRemindAt: 1 },
+  { partialFilterExpression: { nextRemindAt: { $exists: true } } },
+);

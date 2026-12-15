@@ -22,6 +22,7 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import { getAuth, signOut, updateProfile } from "firebase/auth";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { useAppTheme } from "../../theme/ThemeProvider";
+import NotificationsCard from "../notifications/NotificationsCard";
 import type { ThemePreference } from "../../theme/ThemeProvider";
 import { ACCENTS, type Accent } from "../../theme/themes";
 import { SPEECH_LANGS, useSpeechLang } from "../voice/speech-langs";
@@ -180,6 +181,11 @@ export default function ProfilePage() {
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
           Auto follows your phone's dark mode.
         </Typography>
+      </Section>
+
+      {/* 🔔 reminders as phone notifications (Wave 5) */}
+      <Section title="Notifications">
+        <NotificationsCard />
       </Section>
 
       {/* animations — one switch for every transition in the app */}

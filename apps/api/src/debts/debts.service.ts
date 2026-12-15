@@ -16,6 +16,7 @@ import {
 } from './dto/debt.dto';
 import { ExpensesService } from '../expenses/expenses.service';
 import { roundMoney } from '../expenses/categories';
+import { nextDebtRemind } from '../reminders/next-remind';
 
 /** a debt as the app sees it: + how much is paid back and what's left */
 type Lean = Debt & { _id: unknown; createdAt?: Date; updatedAt?: Date };
@@ -39,8 +40,10 @@ export class DebtsService {
 
   async create(userId: string, dto: CreateDebtDto, splitId?: string) {
     // Copy ONLY allowed fields — never spread client input into a DB write.
+    const dueAt = dto.dueAt ? new Date(dto.dueAt) : undefined;
     const doc = await this.model.create({
       userId,
+      nextRemindAt: dueAt ? nextDebtRemind({ dueAt }, new Date()) : undefined,
       direction: dto.direction,
       person: {
         name: dto.person.name.trim(),
@@ -128,6 +131,13 @@ export class DebtsService {
     const paid = doc.payments.reduce((n, p) => n + p.amount, 0);
     if (paid + 0.005 >= doc.amount) doc.settledAt ??= new Date();
     else doc.settledAt = undefined;
+    // ⏰ settled → no more reminders; otherwise the next one from the return date
+    doc.nextRemindAt = doc.settledAt
+      ? undefined
+      : nextDebtRemind(
+          { dueAt: doc.dueAt, snoozeUntil: doc.snoozeUntil },
+          new Date(),
+        );
     await doc.save();
     return withBalance(doc.toObject());
   }

@@ -68,6 +68,17 @@ export class Todo {
 
   @Prop({ type: RemindSchema, default: undefined })
   remind?: Remind;
+
+  /** ⏰ Wave 5: when the scheduler should ping next (worked out from dueAt + remind; unset = nothing to send) */
+  @Prop({ type: Date })
+  nextRemindAt?: Date;
+
+  /** "Snooze 1 h" from the notification */
+  @Prop({ type: Date })
+  snoozeUntil?: Date;
+
+  @Prop({ type: Date })
+  lastRemindedAt?: Date;
 }
 export const TodoSchema = SchemaFactory.createForClass(Todo);
 
@@ -112,3 +123,8 @@ export const NoteSchema = SchemaFactory.createForClass(Note);
 NoteSchema.index({ userId: 1, pinned: -1, updatedAt: -1 });
 // Tasks view / "Today": my open tasks by due time
 NoteSchema.index({ userId: 1, 'todo.done': 1, 'todo.dueAt': 1 });
+// ⏰ the scheduler: "which reminders are due now?" (only tasks that have one)
+NoteSchema.index(
+  { 'todo.nextRemindAt': 1 },
+  { partialFilterExpression: { 'todo.nextRemindAt': { $exists: true } } },
+);
