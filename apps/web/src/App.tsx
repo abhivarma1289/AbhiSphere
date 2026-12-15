@@ -13,6 +13,7 @@ import NotesPage from "./features/notes/pages/NotesPage";
 import NoteEditorPage from "./features/notes/pages/NoteEditorPage";
 import MeetingsPage from "./features/meetings/pages/MeetingsPage";
 import ExpensesPage from "./features/expenses/pages/ExpensesPage";
+import ImportStatementPage from "./features/expenses/pages/ImportStatementPage";
 import AiAssistantPage from "./features/ai/pages/AiAssistantPage";
 import ProfilePage from "./features/profile/ProfilePage";
 import ChatPage from "./features/chat/pages/ChatPage";
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
           { path: "/dashboard/notes/:id", element: <NoteEditorPage /> },
           { path: "/dashboard/meetings", element: <MeetingsPage /> },
           { path: "/dashboard/expenses", element: <ExpensesPage /> },
+          { path: "/dashboard/expenses/import", element: <ImportStatementPage /> },
           { path: "/dashboard/chat", element: <ChatPage /> },
           { path: "/dashboard/ai", element: <AiAssistantPage /> },
           { path: "/dashboard/profile", element: <ProfilePage /> },

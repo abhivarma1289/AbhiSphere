@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Box, Fab, IconButton, LinearProgress, Portal, Skeleton, Stack, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Fab, IconButton, LinearProgress, Portal, Skeleton, Snackbar, Stack, Tooltip, Typography } from "@mui/material";
+import { useSearchParams } from "react-router-dom";
 import AddIcon from "@mui/icons-material/Add";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
+import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
+import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 import { usePageHeader } from "../../../layouts/header";
 import { expenseSummary, listExpenses, monthRange } from "../api";
 import ExpenseSheet from "../components/ExpenseSheet";
@@ -23,14 +26,25 @@ function dayLabel(d: Date): string {
   return day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
 
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
 /** ⬇ the month as a CSV file (opens in Excel / Google Sheets) */
 function downloadCsv(items: Expense[], month: Date) {
   const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   const rows = [
-    ["Date", "Type", "Amount", "Currency", "Category", "Note"],
+    ["Date", "Time", "Type", "Amount", "Currency", "Category", "Merchant", "Note"],
     ...[...items]
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map((e) => [new Date(e.date).toLocaleDateString("en-CA"), e.type === "debit" ? "Spent" : "Received", e.amount, e.currency, e.category, e.note]),
+      .map((e) => [
+        new Date(e.date).toLocaleDateString("en-CA"),
+        e.noTime ? "" : timeOf(e.date),
+        e.type === "debit" ? "Spent" : "Received",
+        e.amount,
+        e.currency,
+        e.category,
+        e.merchant ?? "",
+        e.note,
+      ]),
   ];
   const csv = "﻿" + rows.map((r) => r.map(cell).join(",")).join("\r\n"); // BOM → Excel reads ₹ / Telugu fine
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -46,13 +60,21 @@ function downloadCsv(items: Expense[], month: Date) {
  * "+" adds one; tap an entry to edit or delete it. The AI chat can add entries too ("spent 250 on lunch").
  */
 export default function ExpensesPage() {
-  const [month, setMonth] = useState(firstOfMonth);
+  const [params] = useSearchParams();
+  // ?month=2026-11 (after importing a statement) → open that month
+  const [month, setMonth] = useState(() => {
+    const m = /^(\d{4})-(\d{2})$/.exec(params.get("month") ?? "");
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1) : firstOfMonth();
+    return d > firstOfMonth() ? firstOfMonth() : d;
+  });
+  const [toast, setToast] = useState(() => (params.get("imported") ? `Imported ${params.get("imported")} entries` : ""));
   const [items, setItems] = useState<Expense[]>([]);
   const [summary, setSummary] = useState<ExpenseSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | undefined>();
+  const navigate = useSmoothNavigate();
 
   const isThisMonth = month.getTime() === firstOfMonth().getTime();
 
@@ -79,6 +101,12 @@ export default function ExpensesPage() {
     {
       title: "Expenses",
       actions: (
+        <>
+        <Tooltip title="Import a bank statement">
+          <IconButton onClick={() => navigate("/dashboard/expenses/import")} aria-label="import statement">
+            <UploadFileOutlinedIcon />
+          </IconButton>
+        </Tooltip>
         <Tooltip title="Download this month (CSV)">
           <span>
             <IconButton onClick={() => downloadCsv(items, month)} disabled={!items.length} aria-label="download CSV">
@@ -86,6 +114,7 @@ export default function ExpensesPage() {
             </IconButton>
           </span>
         </Tooltip>
+        </>
       ),
     },
     [items, month],
@@ -198,7 +227,7 @@ export default function ExpensesPage() {
         <Box sx={{ textAlign: "center", py: 6, color: "text.secondary" }}>
           <Typography sx={{ fontSize: 40 }}>💸</Typography>
           <Typography>Nothing here for this month yet.</Typography>
-          <Typography variant="body2">Tap + to add, or tell the AI "spent 250 on lunch".</Typography>
+          <Typography variant="body2">Tap + to add, import a bank statement (⬆ above), or tell the AI "spent 250 on lunch".</Typography>
         </Box>
       ) : (
         days.map((d) => (
@@ -239,13 +268,11 @@ export default function ExpensesPage() {
                   </Box>
                   <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography noWrap sx={{ fontWeight: 500 }}>
-                      {e.note || e.category}
+                      {e.merchant || e.note || e.category}
                     </Typography>
-                    {e.note && (
-                      <Typography variant="caption" color="text.secondary">
-                        {e.category}
-                      </Typography>
-                    )}
+                    <Typography variant="caption" color="text.secondary" noWrap component="div">
+                      {[e.category, e.merchant && e.note, !e.noTime && timeOf(e.date)].filter(Boolean).join(" · ")}
+                    </Typography>
                   </Box>
                   <Typography sx={{ fontWeight: 600, color: e.type === "debit" ? "text.primary" : "success.main", whiteSpace: "nowrap" }}>
                     {e.type === "debit" ? "−" : "+"}
@@ -274,6 +301,7 @@ export default function ExpensesPage() {
         </Fab>
       </Portal>
 
+      <Snackbar open={!!toast} autoHideDuration={2500} onClose={() => setToast("")} message={toast} />
       <ExpenseSheet open={sheetOpen} expense={editing} onClose={() => setSheetOpen(false)} onSaved={() => void load()} />
     </Box>
   );

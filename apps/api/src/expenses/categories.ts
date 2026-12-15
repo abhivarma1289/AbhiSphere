@@ -12,6 +12,7 @@ export const DEBIT_CATEGORIES = [
   'Entertainment',
   'Travel',
   'Family',
+  'Transfer',
   'Other',
 ];
 export const CREDIT_CATEGORIES = [
@@ -19,8 +20,28 @@ export const CREDIT_CATEGORIES = [
   'Refund',
   'Gift',
   'Interest',
+  'Transfer',
   'Other',
 ];
+
+/**
+ * Money moved between your OWN accounts (savings → current, paying your credit-card bill…).
+ * Not real spending or income → left out of the month's totals.
+ */
+export const TRANSFER = 'Transfer';
+
+/** "UPI/RAVI KIRANA STORE/" → "ravikiranastore" — so the same shop always matches */
+export const merchantKey = (m: string | undefined) =>
+  (m ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 40);
+
+/** what a learned rule is keyed by: money OUT to Amazon (Shopping) ≠ money IN from Amazon (Refund) */
+export const ruleKey = (type: string, merchant: string | undefined) => {
+  const k = merchantKey(merchant);
+  return k && k !== 'self' ? `${type}:${k}` : '';
+};
 
 /** "food" → "Food" — so "Food" and "food" don't become two categories */
 export function cleanCategory(c: string | undefined): string {

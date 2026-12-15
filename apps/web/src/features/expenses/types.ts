@@ -8,7 +8,12 @@ export interface Expense {
   currency: string;
   category: string;
   note: string;
+  /** who got / sent the money (statements fill this) */
+  merchant?: string;
   date: string;
+  /** true = only the day is known (statement without times) → don't show a time */
+  noTime?: boolean;
+  source?: "manual" | "chat" | "import";
   createdAt: string;
   updatedAt: string;
 }
@@ -19,6 +24,20 @@ export interface ExpenseInput {
   category: string;
   note: string;
   date: string; // ISO
+  noTime?: boolean;
+}
+
+/** 🧾 one statement row on the review screen */
+export interface ParsedTransaction {
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:MM
+  amount: number;
+  type: ExpenseType;
+  merchant: string;
+  note: string;
+  category: string;
+  duplicate: boolean;
+  learned: boolean;
 }
 
 export interface ExpenseSummary {
@@ -42,9 +61,13 @@ export const DEBIT_CATEGORIES = [
   "Entertainment",
   "Travel",
   "Family",
+  "Transfer",
   "Other",
 ];
-export const CREDIT_CATEGORIES = ["Salary", "Refund", "Gift", "Interest", "Other"];
+export const CREDIT_CATEGORIES = ["Salary", "Refund", "Gift", "Interest", "Transfer", "Other"];
+
+/** money between your own accounts — not counted as spending / income */
+export const TRANSFER = "Transfer";
 
 export const CATEGORY_EMOJI: Record<string, string> = {
   Food: "🍽️",
@@ -63,6 +86,7 @@ export const CATEGORY_EMOJI: Record<string, string> = {
   Refund: "↩️",
   Gift: "🎁",
   Interest: "🏦",
+  Transfer: "🔁",
   Other: "💸",
 };
 

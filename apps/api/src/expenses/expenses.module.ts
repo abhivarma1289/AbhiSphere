@@ -2,14 +2,25 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ExpensesController } from './expenses.controller';
 import { ExpensesService } from './expenses.service';
-import { Expense, ExpenseSchema } from './schemas/expense.schema';
+import {
+  Expense,
+  ExpenseRule,
+  ExpenseRuleSchema,
+  ExpenseSchema,
+} from './schemas/expense.schema';
+import { AiModule } from '../ai/ai.module';
+import { StatementImportService } from './statement-import.service';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Expense.name, schema: ExpenseSchema }]),
+    MongooseModule.forFeature([
+      { name: Expense.name, schema: ExpenseSchema },
+      { name: ExpenseRule.name, schema: ExpenseRuleSchema },
+    ]),
+    AiModule, // statement reading
   ],
   controllers: [ExpensesController],
-  providers: [ExpensesService],
+  providers: [ExpensesService, StatementImportService],
   exports: [ExpensesService], // the chat AI uses it (spending questions, "spent 250 on lunch")
 })
 export class ExpensesModule {}

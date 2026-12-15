@@ -579,13 +579,17 @@ export async function runAction(
 ): Promise<string> {
   const { notes } = deps;
   if (action.kind === 'add_expense') {
-    const e = await deps.expenses.create(userId, {
-      amount: action.amount ?? 0,
-      type: action.expenseType ?? 'debit',
-      category: action.category,
-      note: action.title === action.category ? '' : action.title,
-      date: (action.date ? new Date(action.date) : new Date()).toISOString(),
-    });
+    const e = await deps.expenses.create(
+      userId,
+      {
+        amount: action.amount ?? 0,
+        type: action.expenseType ?? 'debit',
+        category: action.category,
+        note: action.title === action.category ? '' : action.title,
+        date: (action.date ? new Date(action.date) : new Date()).toISOString(),
+      },
+      'chat',
+    );
     return e._id.toString();
   }
   if (action.kind === 'complete_task' && action.noteId) {

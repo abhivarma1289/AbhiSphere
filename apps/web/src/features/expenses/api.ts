@@ -1,5 +1,5 @@
 import { getIdToken } from "../../lib/authToken";
-import type { Expense, ExpenseInput, ExpenseSummary } from "./types";
+import type { Expense, ExpenseInput, ExpenseSummary, ParsedTransaction } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
@@ -48,4 +48,42 @@ export function updateExpense(id: string, input: Partial<ExpenseInput>): Promise
 
 export function deleteExpense(id: string): Promise<{ deleted: boolean }> {
   return authFetch(`/expenses/${id}`, { method: "DELETE" });
+}
+
+/** An error the server marked with a code (e.g. the PDF needs a password). */
+export class CodedError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** 🧾 statement file → rows to review (nothing is saved yet). The file isn't stored. */
+export async function parseStatement(
+  file: File,
+  password?: string,
+): Promise<{ transactions: ParsedTransaction[]; ocr: boolean; truncated: boolean }> {
+  const token = await getIdToken();
+  const form = new FormData();
+  form.append("file", file);
+  if (password) form.append("password", password);
+  const res = await fetch(`${API_URL}/expenses/import/parse`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = Array.isArray(body.message) ? body.message.join(", ") : body.message;
+    throw new CodedError(typeof msg === "string" ? msg : `Couldn't read the statement (HTTP ${res.status})`, body.code);
+  }
+  return body;
+}
+
+/** ✅ save the rows I ticked (the app also learns my categories) */
+export function importTransactions(
+  items: Pick<ParsedTransaction, "date" | "time" | "amount" | "type" | "merchant" | "note" | "category">[],
+): Promise<{ imported: number }> {
+  return authFetch("/expenses/import", { method: "POST", body: JSON.stringify({ items }) });
 }

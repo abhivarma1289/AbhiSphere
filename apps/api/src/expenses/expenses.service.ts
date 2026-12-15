@@ -1,14 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, type FilterQuery } from 'mongoose';
-import { Expense } from './schemas/expense.schema';
+import { Expense, ExpenseRule } from './schemas/expense.schema';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { UpdateExpenseDto } from './dto/update-expense.dto';
 import {
   ExpenseRangeQueryDto,
   ListExpensesQueryDto,
 } from './dto/list-expenses-query.dto';
-import { cleanCategory, roundMoney } from './categories';
+import { TRANSFER, cleanCategory, roundMoney, ruleKey } from './categories';
 
 export interface ExpenseSummary {
   credit: number; // money in
@@ -23,9 +23,14 @@ export interface ExpenseSummary {
 export class ExpensesService {
   constructor(
     @InjectModel(Expense.name) private readonly model: Model<Expense>,
+    @InjectModel(ExpenseRule.name) private readonly rules: Model<ExpenseRule>,
   ) {}
 
-  create(userId: string, dto: CreateExpenseDto) {
+  create(
+    userId: string,
+    dto: CreateExpenseDto,
+    source: 'manual' | 'chat' = 'manual',
+  ) {
     // Copy ONLY allowed fields — never spread client input into a DB write.
     return this.model.create({
       userId,
@@ -35,6 +40,9 @@ export class ExpensesService {
       note: dto.note?.trim() ?? '',
       date: dto.date ? new Date(dto.date) : new Date(),
       currency: dto.currency ?? 'INR',
+      merchant: dto.merchant?.trim() || undefined,
+      noTime: dto.noTime ?? false,
+      source,
     });
   }
 
@@ -80,6 +88,7 @@ export class ExpensesService {
       {
         $facet: {
           totals: [
+            { $match: { category: { $ne: TRANSFER } } }, // own-account moves aren't spending / income
             {
               $group: {
                 _id: '$type',
@@ -89,7 +98,7 @@ export class ExpensesService {
             },
           ],
           cats: [
-            { $match: { type: 'debit' } },
+            { $match: { type: 'debit', category: { $ne: TRANSFER } } },
             {
               $group: {
                 _id: '$category',
@@ -134,12 +143,23 @@ export class ExpensesService {
     if (dto.category !== undefined)
       update.category = cleanCategory(dto.category);
     if (dto.note !== undefined) update.note = dto.note.trim();
-    if (dto.date !== undefined) update.date = new Date(dto.date);
+    if (dto.date !== undefined) {
+      update.date = new Date(dto.date);
+      update.noTime = dto.noTime ?? false; // a new date from the app comes with a time
+    }
     if (dto.currency !== undefined) update.currency = dto.currency;
     const doc = await this.model
       .findOneAndUpdate({ _id: id, userId }, { $set: update }, { new: true })
       .lean();
     if (!doc) throw new NotFoundException('Expense not found');
+    // 🧠 I changed a statement entry's category → remember it for that merchant next time
+    const key = ruleKey(doc.type, doc.merchant);
+    if (update.category && key)
+      await this.rules.updateOne(
+        { userId, key },
+        { $set: { category: update.category } },
+        { upsert: true },
+      );
     return doc;
   }
 

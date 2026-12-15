@@ -12,17 +12,7 @@ type Props = {
   onSaved: () => void;
 };
 
-const pad = (n: number) => String(n).padStart(2, "0");
-/** <input type="date"> wants "2026-12-15" in LOCAL time */
-const toDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-/** "2026-12-15" → today: now · another day: noon that day (so the timezone never moves it to the wrong day) */
-function dayToIso(day: string, keep?: string): string {
-  if (keep && toDay(new Date(keep)) === day) return keep; // date unchanged → keep the exact time
-  if (day === toDay(new Date())) return new Date().toISOString();
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d, 12).toISOString();
-}
+import { toLocalInput } from "../../notes/todoUtils";
 
 /**
  * 💸 Add / edit one entry — a bottom sheet with a BIG amount (number keypad on phones),
@@ -33,7 +23,7 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Food");
   const [note, setNote] = useState("");
-  const [day, setDay] = useState(toDay(new Date()));
+  const [when, setWhen] = useState(toLocalInput(new Date().toISOString())); // "2026-12-15T18:45" local
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +37,7 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
     setAmount(expense ? String(expense.amount) : "");
     setCategory(expense?.category ?? "Food");
     setNote(expense?.note ?? "");
-    setDay(toDay(expense ? new Date(expense.date) : new Date()));
+    setWhen(toLocalInput(expense?.date ?? new Date().toISOString()));
     setConfirmDelete(false);
     setError("");
     setSaving(false);
@@ -69,9 +59,12 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
     setSaving(true);
     setError("");
     try {
-      const input = { type, amount: value, category, note: note.trim(), date: dayToIso(day, expense?.date) };
-      if (expense) await updateExpense(expense._id, input);
-      else await createExpense(input);
+      const base = { type, amount: value, category, note: note.trim() };
+      const date = new Date(when).toISOString();
+      if (expense) {
+        const moved = when !== toLocalInput(expense.date); // only send the time if you changed it (keeps "day only" entries)
+        await updateExpense(expense._id, moved ? { ...base, date } : base);
+      } else await createExpense({ ...base, date });
       onSaved();
       onClose();
     } catch (e) {
@@ -138,7 +131,7 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
           ))}
         </Stack>
 
-        <Stack direction="row" spacing={1.5} sx={{ mt: 2.5 }}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 2.5 }}>
           <TextField
             label="Note"
             placeholder={type === "debit" ? "Lunch with Ravi" : "December salary"}
@@ -149,13 +142,13 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
             fullWidth
           />
           <TextField
-            type="date"
-            label="Day"
-            value={day}
-            onChange={(e) => e.target.value && setDay(e.target.value)}
+            type="datetime-local"
+            label={expense?.noTime && when === toLocalInput(expense.date) ? "When (day only — time unknown)" : "When"}
+            value={when}
+            onChange={(e) => e.target.value && setWhen(e.target.value)}
             size="small"
             slotProps={{ inputLabel: { shrink: true } }}
-            sx={{ minWidth: 150 }}
+            sx={{ minWidth: 210 }}
           />
         </Stack>
 

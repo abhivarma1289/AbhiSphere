@@ -30,11 +30,42 @@ export class Expense {
   @Prop({ default: '', trim: true })
   note: string; // "Lunch with Ravi"
 
+  @Prop({ trim: true })
+  merchant?: string; // who got / sent the money ("Swiggy", "Ravi Kumar") — statements fill this
+
+  @Prop({
+    type: String,
+    enum: ['manual', 'chat', 'import'],
+    default: 'manual',
+  })
+  source: 'manual' | 'chat' | 'import'; // typed in · AI chat · bank statement
+
   @Prop({ required: true, type: Date })
   date: Date; // when it happened
+
+  @Prop({ default: false })
+  noTime: boolean; // true = only the DAY is known (statements without times) → the app hides the time
 }
 
 export const ExpenseSchema = SchemaFactory.createForClass(Expense);
 
 // "my expenses this month, newest first" + month totals
 ExpenseSchema.index({ userId: 1, date: -1 });
+
+/**
+ * 🧠 "Ravi Kirana is Groceries" — learned from YOUR corrections, applied to the next statement.
+ * key = the merchant name, lower-case letters/digits only.
+ */
+@Schema({ timestamps: true, collection: 'expense_rules' })
+export class ExpenseRule {
+  @Prop({ required: true })
+  userId: string;
+
+  @Prop({ required: true })
+  key: string;
+
+  @Prop({ required: true })
+  category: string;
+}
+export const ExpenseRuleSchema = SchemaFactory.createForClass(ExpenseRule);
+ExpenseRuleSchema.index({ userId: 1, key: 1 }, { unique: true });
