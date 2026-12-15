@@ -221,8 +221,8 @@ export default function ChatPage() {
     setAiCaption("");
     setVoiceNote("");
     setPhase("listening");
-    playChime("start");
-    speech.start(speechLang, { continuous: false }); // ends by itself when you pause
+    // chime only when the mic is REALLY recording → a quick "yes" right after it isn't lost
+    speech.start(speechLang, { continuous: false, onReady: () => playChime("start") }); // ends by itself when you pause
   }
 
   /** Voice: the question the notes couldn't answer — waiting for "yes, search outside" */

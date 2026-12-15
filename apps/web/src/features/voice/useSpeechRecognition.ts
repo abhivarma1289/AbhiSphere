@@ -14,6 +14,7 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
   const [interim, setInterim] = useState(""); // live "still guessing" text
   const [error, setError] = useState("");
   const recRef = useRef<SpeechRecognition | null>(null);
+  const interimRef = useRef(""); // words heard but not "settled" yet
   // always call the LATEST callbacks (the page re-renders while we listen)
   const onFinalRef = useRef(onFinalText);
   const onEndRef = useRef(onEnd);
@@ -24,7 +25,10 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
    * `continuous: false` = stop by itself when you pause (Voice mode: "you finished your question").
    * Default (true) = keep listening until stop() (dictating into a text box).
    */
-  function start(lang: string, { continuous = true }: { continuous?: boolean } = {}) {
+  function start(
+    lang: string,
+    { continuous = true, onReady }: { continuous?: boolean; onReady?: () => void } = {},
+  ) {
     if (!Recognition) return;
     setError("");
 
@@ -32,6 +36,9 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
     rec.lang = lang;
     rec.continuous = continuous;
     rec.interimResults = true;
+    interimRef.current = "";
+    // the mic takes a moment to really start (esp. Android) → tell the page WHEN to speak
+    rec.onaudiostart = () => onReady?.();
 
     rec.onresult = (event) => {
       let interimText = "";
@@ -39,11 +46,13 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
         const result = event.results[i];
         const text = result[0].transcript;
         if (result.isFinal) {
+          interimRef.current = "";
           onFinalRef.current(text);
         } else {
           interimText += text;
         }
       }
+      interimRef.current = interimText;
       setInterim(interimText);
     };
 
@@ -58,6 +67,10 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
     };
 
     rec.onend = () => {
+      // one quick word ("yes", "hi") sometimes never gets "settled" → keep it anyway
+      const leftover = interimRef.current.trim();
+      interimRef.current = "";
+      if (leftover) onFinalRef.current(leftover);
       setListening(false);
       setInterim("");
       onEndRef.current?.();

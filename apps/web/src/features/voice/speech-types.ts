@@ -39,6 +39,7 @@ export interface SpeechRecognition extends EventTarget {
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
   onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
+  onaudiostart: (() => void) | null; // the mic is REALLY recording now
 }
 
 type SpeechRecognitionCtor = new () => SpeechRecognition;
