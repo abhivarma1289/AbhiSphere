@@ -32,6 +32,8 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved, categori
   const [note, setNote] = useState("");
   const [account, setAccount] = useState("");
   const [when, setWhen] = useState(toLocalInput(new Date().toISOString())); // "2026-12-15T18:45" local
+  // statement entries often have only a DAY (the statement prints no time) → show a date until you add a time
+  const [dayOnly, setDayOnly] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
@@ -47,6 +49,7 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved, categori
     setNote(expense?.note ?? "");
     setAccount(expense?.account ?? "");
     setWhen(toLocalInput(expense?.date ?? new Date().toISOString()));
+    setDayOnly(!!expense?.noTime);
     setConfirmDelete(false);
     setError("");
     setSaving(false);
@@ -70,11 +73,12 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved, categori
     setError("");
     try {
       const base = { type, amount: value, category, note: note.trim(), account };
-      const date = new Date(when).toISOString();
+      // day only → midday of that day (never shown), and the server keeps it marked "no time"
+      const date = new Date(dayOnly ? `${when.slice(0, 10)}T12:00` : when).toISOString();
       if (expense) {
-        const moved = when !== toLocalInput(expense.date); // only send the time if you changed it (keeps "day only" entries)
-        await updateExpense(expense._id, moved ? { ...base, date } : base);
-      } else await createExpense({ ...base, date });
+        const moved = when !== toLocalInput(expense.date) || dayOnly !== !!expense.noTime;
+        await updateExpense(expense._id, moved ? { ...base, date, noTime: dayOnly } : base);
+      } else await createExpense({ ...base, date, noTime: dayOnly });
       onSaved();
       onClose();
     } catch (e) {
@@ -168,15 +172,40 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved, categori
             size="small"
             fullWidth
           />
-          <TextField
-            type="datetime-local"
-            label={expense?.noTime && when === toLocalInput(expense.date) ? "When (day only — time unknown)" : "When"}
-            value={when}
-            onChange={(e) => e.target.value && setWhen(e.target.value)}
-            size="small"
-            slotProps={{ inputLabel: { shrink: true } }}
-            sx={{ minWidth: 210 }}
-          />
+          {dayOnly ? (
+            <Stack direction="row" spacing={1} alignItems="center">
+              <TextField
+                type="date"
+                label="Day"
+                value={when.slice(0, 10)}
+                onChange={(e) => e.target.value && setWhen(`${e.target.value}T${when.slice(11, 16) || "12:00"}`)}
+                size="small"
+                helperText="The statement had no time"
+                slotProps={{ inputLabel: { shrink: true } }}
+                sx={{ minWidth: 150 }}
+              />
+              <Button
+                size="small"
+                onClick={() => {
+                  setDayOnly(false);
+                  setWhen(`${when.slice(0, 10)}T${toLocalInput(new Date().toISOString()).slice(11, 16)}`);
+                }}
+                sx={{ textTransform: "none", whiteSpace: "nowrap", mb: 2.5 }}
+              >
+                + Add time
+              </Button>
+            </Stack>
+          ) : (
+            <TextField
+              type="datetime-local"
+              label="When"
+              value={when}
+              onChange={(e) => e.target.value && setWhen(e.target.value)}
+              size="small"
+              slotProps={{ inputLabel: { shrink: true } }}
+              sx={{ minWidth: 210 }}
+            />
+          )}
         </Stack>
 
         {error && (

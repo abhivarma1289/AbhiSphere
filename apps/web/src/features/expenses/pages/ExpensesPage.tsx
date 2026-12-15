@@ -6,6 +6,9 @@ import {
   Chip,
   Fab,
   IconButton,
+  ListItemIcon,
+  Menu,
+  MenuItem,
   LinearProgress,
   Portal,
   Skeleton,
@@ -24,6 +27,10 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
 import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 import TuneIcon from "@mui/icons-material/Tune";
+import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
+import GridOnOutlinedIcon from "@mui/icons-material/GridOnOutlined";
+import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import { exportExcel, exportPdf } from "../export";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
@@ -133,6 +140,8 @@ export default function ExpensesPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | undefined>();
+  const [exportEl, setExportEl] = useState<HTMLElement | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState(() => (params.get("imported") ? `Imported ${params.get("imported")} entries` : ""));
 
   const range = useMemo(() => rangeOf(period), [period]);
@@ -179,9 +188,9 @@ export default function ExpensesPage() {
               <TuneIcon />
             </IconButton>
           </Tooltip>
-          <Tooltip title="Download these entries (CSV)">
+          <Tooltip title="Download (PDF · Excel · CSV)">
             <span>
-              <IconButton onClick={() => downloadCsv(items, labelOf(period))} disabled={!items.length} aria-label="download CSV">
+              <IconButton onClick={(e) => setExportEl(e.currentTarget)} disabled={!items.length || exporting} aria-label="download">
                 <FileDownloadOutlinedIcon />
               </IconButton>
             </span>
@@ -189,8 +198,31 @@ export default function ExpensesPage() {
         </>
       ),
     },
-    [items, period],
+    [items, period, exporting],
   );
+
+  /** ⬇ PDF / Excel / CSV of exactly what's on screen (period · bank · category) */
+  async function runExport(kind: "pdf" | "xlsx" | "csv") {
+    setExportEl(null);
+    if (kind === "csv") return downloadCsv(items, labelOf(period));
+    setExporting(true);
+    try {
+      const input = {
+        items,
+        periodLabel: labelOf(period),
+        compareLabel: category ? undefined : compareLabel(period),
+        previousSpent: category ? undefined : before?.debit,
+        account,
+        category,
+        emojiFor,
+      };
+      await (kind === "pdf" ? exportPdf(input) : exportExcel(input));
+    } catch {
+      setToast("Couldn't create the file — try again");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   // entries grouped by day (newest first) — "Highest" shows one flat list instead
   const days = useMemo(() => {
@@ -550,6 +582,26 @@ export default function ExpensesPage() {
         </Fab>
       </Portal>
 
+      <Menu anchorEl={exportEl} open={!!exportEl} onClose={() => setExportEl(null)}>
+        <MenuItem onClick={() => void runExport("pdf")}>
+          <ListItemIcon>
+            <PictureAsPdfOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          PDF statement
+        </MenuItem>
+        <MenuItem onClick={() => void runExport("xlsx")}>
+          <ListItemIcon>
+            <GridOnOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          Excel (.xlsx)
+        </MenuItem>
+        <MenuItem onClick={() => void runExport("csv")}>
+          <ListItemIcon>
+            <DescriptionOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          CSV
+        </MenuItem>
+      </Menu>
       <Snackbar open={!!toast} autoHideDuration={2500} onClose={() => setToast("")} message={toast} />
       <ExpenseSheet
         open={sheetOpen}
