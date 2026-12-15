@@ -33,7 +33,10 @@ export function useVaultTasks() {
 
   async function toggle(note: Note) {
     const done = !note.todo?.done;
-    setTasks((list) => list?.map((t) => (t._id === note._id ? { ...t, todo: { ...t.todo!, done } } : t)) ?? null);
+    setTasks(
+      (list) =>
+        list?.map((t) => (t._id === note._id ? { ...t, todo: { ...t.todo!, done, doneAt: done ? new Date().toISOString() : undefined } } : t)) ?? null,
+    );
     try {
       await updateNote(note._id, { todo: { done } });
     } catch (e) {

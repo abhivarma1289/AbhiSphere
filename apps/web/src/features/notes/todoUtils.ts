@@ -37,6 +37,17 @@ export function dueState(n: Note): DueState {
   return "upcoming";
 }
 
+/** "Done today 3:40 PM" · "Done Mon 14 Dec" */
+export function doneLabel(iso?: string): string {
+  if (!iso) return "Done";
+  const d = new Date(iso);
+  const today = startOfToday();
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (d >= today) return `Done today ${time}`;
+  if (d >= new Date(today.getTime() - 86_400_000)) return `Done yesterday ${time}`;
+  return `Done ${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`;
+}
+
 export const PRIORITY_COLOR: Record<string, string> = { high: "#ef4444", medium: "#f59e0b", low: "#10b981" };
 
 /** <input type="datetime-local"> wants "2026-12-12T18:00" in LOCAL time */

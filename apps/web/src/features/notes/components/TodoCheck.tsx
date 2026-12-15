@@ -1,8 +1,16 @@
-import { IconButton } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
+import { useState } from "react";
+import { Box, ButtonBase } from "@mui/material";
+import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import { PRIORITY_COLOR } from "../todoUtils";
 
-/** The ✓ circle: ring in the priority colour; tap → fills with a bouncy check. */
+/** the "done" green — same in light and dark, white check on top always reads well */
+export const DONE_COLOR = "#22a861";
+
+/**
+ * The task tick.
+ *   open → a ring in the priority colour (a faint check shows on hover / press)
+ *   done → a solid green circle, the white check pops in with a little burst + a tiny vibration
+ */
 export default function TodoCheck({
   done,
   priority = "medium",
@@ -14,29 +22,57 @@ export default function TodoCheck({
   onToggle: () => void;
   size?: number;
 }) {
+  const ring = PRIORITY_COLOR[priority] ?? "#9aa0a6";
+  const [burst, setBurst] = useState(0); // counts YOUR ticks → the burst plays only when you tick, not on load
   return (
-    <IconButton
+    <ButtonBase
       onClick={(e) => {
         e.stopPropagation(); // inside a clickable card → only tick, don't open the note
+        if (!done) {
+          navigator.vibrate?.(12); // 📳 a tiny "tick" on Android
+          setBurst((b) => b + 1);
+        }
         onToggle();
       }}
       onMouseDown={(e) => e.stopPropagation()}
       aria-label={done ? "mark as not done" : "mark as done"}
+      aria-pressed={done}
       sx={{
+        position: "relative",
         width: size,
         height: size,
-        p: 0,
         flexShrink: 0,
+        borderRadius: "50%",
         border: 2,
-        borderColor: done ? "primary.main" : PRIORITY_COLOR[priority] ?? "divider",
-        bgcolor: done ? "primary.main" : "transparent",
-        color: "background.default",
-        transition: "all .25s cubic-bezier(.16,1,.3,1)",
-        "&:hover": { bgcolor: done ? "primary.main" : "action.hover" },
-        "&:active": { transform: "scale(.85)" },
+        borderColor: done ? DONE_COLOR : ring,
+        bgcolor: done ? DONE_COLOR : "transparent",
+        color: done ? "#fff" : ring,
+        transition: "background-color .25s, border-color .25s, transform .15s",
+        "&:active": { transform: "scale(.88)" },
+        // open: a faint preview of the check on hover
+        "& .tick": { opacity: done ? 1 : 0, transform: done ? "scale(1)" : "scale(.6)", transition: "opacity .2s, transform .35s cubic-bezier(.34,1.56,.64,1)" },
+        "@media (hover: hover)": { "&:hover .tick": { opacity: done ? 1 : 0.45, transform: "scale(1)" } },
       }}
     >
-      <CheckIcon sx={{ fontSize: size * 0.6, transform: done ? "scale(1)" : "scale(0)", transition: "transform .3s cubic-bezier(.34,1.56,.64,1)" }} />
-    </IconButton>
+      <CheckRoundedIcon className="tick" sx={{ fontSize: size * 0.68, strokeWidth: 1.5, stroke: "currentColor" }} />
+      {/* ✨ the burst ring — only right after YOU tick it */}
+      {done && burst > 0 && (
+        <Box
+          key={burst}
+          aria-hidden
+          sx={{
+            position: "absolute",
+            inset: -2,
+            borderRadius: "50%",
+            border: 2,
+            borderColor: DONE_COLOR,
+            pointerEvents: "none",
+            animation: "tickBurst .55s ease-out forwards",
+            "@keyframes tickBurst": { from: { transform: "scale(1)", opacity: 0.7 }, to: { transform: "scale(1.9)", opacity: 0 } },
+            "html[data-motion='reduced'] &": { display: "none" },
+          }}
+        />
+      )}
+    </ButtonBase>
   );
 }

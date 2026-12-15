@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Alert,
   Box,
@@ -26,7 +26,9 @@ import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import TuneIcon from "@mui/icons-material/Tune";
 import { useVaultTasks } from "../../notes/useVaultTasks";
 import TodoCheck from "../../notes/components/TodoCheck";
-import { dueState, friendlyDue, PRIORITY_COLOR } from "../../notes/todoUtils";
+import { doneLabel, dueState, friendlyDue, PRIORITY_COLOR } from "../../notes/todoUtils";
+import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import { DONE_COLOR } from "../../notes/components/TodoCheck";
 import type { Note } from "../../notes/types";
 import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 
@@ -47,6 +49,27 @@ export default function TaskList({ onNewTask }: { onNewTask: () => void }) {
   const [showDone, setShowDone] = useState(false);
   const [quick, setQuick] = useState("");
   const [toDelete, setToDelete] = useState<Note | null>(null);
+  // ✅ just ticked: the row stays a moment SHOWING the tick, then slides into "Completed"
+  const [settling, setSettling] = useState<Set<string>>(new Set());
+  const timers = useRef<Record<string, number>>({});
+
+  function tick(t: Note) {
+    const id = t._id;
+    if (t.todo?.done) return void toggle(t); // un-tick → back right away
+    if (timers.current[id]) {
+      // tapped again while settling → cancel
+      clearTimeout(timers.current[id]);
+      delete timers.current[id];
+      setSettling((s) => new Set([...s].filter((x) => x !== id)));
+      return;
+    }
+    setSettling((s) => new Set(s).add(id));
+    timers.current[id] = window.setTimeout(() => {
+      delete timers.current[id];
+      setSettling((s) => new Set([...s].filter((x) => x !== id)));
+      void toggle(t);
+    }, 750);
+  }
 
   const items = useMemo(() => tasks ?? [], [tasks]);
   const open = items.filter((t) => !t.todo?.done);
@@ -70,7 +93,8 @@ export default function TaskList({ onNewTask }: { onNewTask: () => void }) {
   }
 
   const row = (t: Note, i: number) => {
-    const isDone = !!t.todo?.done;
+    const isDone = !!t.todo?.done || settling.has(t._id);
+    const leaving = settling.has(t._id);
     const state = dueState(t);
     const priority = t.todo?.priority ?? "medium";
     return (
@@ -82,12 +106,14 @@ export default function TaskList({ onNewTask }: { onNewTask: () => void }) {
         onClick={() => navigate(`/dashboard/notes/${t._id}`)} // a task IS a note → open it
         sx={{
           cursor: "pointer",
-          bgcolor: "surface.main",
+          bgcolor: isDone ? "transparent" : "surface.main",
+          border: 1,
+          borderColor: isDone ? "divider" : "transparent",
           borderRadius: 4,
           px: 1.5,
           py: 1.25,
-          transition: "background-color .2s, opacity .3s",
-          opacity: isDone ? 0.6 : 1,
+          transition: "background-color .3s, border-color .3s, opacity .4s, transform .4s",
+          opacity: leaving ? 0.85 : isDone ? 0.7 : 1,
           "&:hover": { bgcolor: "surface.high" },
           "&:hover .row-delete": { opacity: 1 },
           animation: `taskIn .8s cubic-bezier(.22,1,.36,1) ${200 + Math.min(i, 12) * 60}ms backwards`,
@@ -96,7 +122,7 @@ export default function TaskList({ onNewTask }: { onNewTask: () => void }) {
         }}
       >
         <Box sx={{ pt: 0.25 }}>
-          <TodoCheck done={isDone} priority={priority} onToggle={() => void toggle(t)} />
+          <TodoCheck done={isDone} priority={priority} onToggle={() => tick(t)} />
         </Box>
         <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
           <Typography
@@ -106,17 +132,25 @@ export default function TaskList({ onNewTask }: { onNewTask: () => void }) {
               lineHeight: 1.35,
               overflowWrap: "anywhere",
               textDecoration: isDone ? "line-through" : "none",
+              textDecorationThickness: "1.5px",
               color: isDone ? "text.secondary" : "text.primary",
+              transition: "color .3s",
             }}
           >
             {t.title}
           </Typography>
-          {t.content && (
+          {isDone && (
+            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5, color: DONE_COLOR, fontSize: 12.5, fontWeight: 600 }}>
+              <CheckCircleRoundedIcon sx={{ fontSize: 15 }} />
+              <span>{leaving ? "Done!" : doneLabel(t.todo?.doneAt)}</span>
+            </Stack>
+          )}
+          {t.content && !isDone && (
             <Typography sx={{ fontSize: 13.5, color: "text.secondary", mt: 0.25, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
               {t.content}
             </Typography>
           )}
-          {(t.todo?.dueAt || priority === "high") && (
+          {!isDone && (t.todo?.dueAt || priority === "high") && (
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 0.75 }}>
               {t.todo?.dueAt && (
                 <Stack

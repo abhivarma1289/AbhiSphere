@@ -15,11 +15,12 @@ export function useSmoothNavigate() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   return useCallback(
-    (to: string, options: NavigateOptions = {}) => {
+    (to: string, { direction, ...options }: NavigateOptions & { direction?: "forward" | "back" } = {}) => {
       const from = depth(pathname);
       const next = depth(to);
       const root = document.documentElement;
-      root.dataset.nav = next > from ? "forward" : next < from ? "back" : "fade";
+      // swiping between tabs passes its own direction (→ the pages slide sideways)
+      root.dataset.nav = direction ?? (next > from ? "forward" : next < from ? "back" : "fade");
       navigate(to, { viewTransition: true, ...options });
       // links elsewhere (tabs, sidebar) should cross-fade, so reset after this transition
       window.setTimeout(() => delete root.dataset.nav, 800);

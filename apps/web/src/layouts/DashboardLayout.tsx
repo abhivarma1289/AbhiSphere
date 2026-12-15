@@ -31,7 +31,8 @@ import ForumIcon from "@mui/icons-material/Forum";
 import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
-import { useEffect, useState } from "react";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import { useEffect, useRef, useState } from "react";
 import { getAuth } from "firebase/auth";
 import { HeaderContext, type HeaderConfig } from "./header";
 import AmbientBackground from "../theme/ambient";
@@ -59,9 +60,9 @@ const PAGES: Page[] = [
   { to: "/dashboard", label: "Home", icon: HomeOutlinedIcon, activeIcon: HomeIcon, tab: true },
   { to: "/dashboard/notes", label: "Notes", icon: StickyNote2OutlinedIcon, activeIcon: StickyNote2Icon, tab: true },
   { to: "/dashboard/chat", label: "AI Chat", icon: ForumOutlinedIcon, activeIcon: ForumIcon, tab: true },
+  { to: "/dashboard/expenses", label: "Expenses", icon: ReceiptLongOutlinedIcon, activeIcon: ReceiptLongIcon, tab: true },
   { to: "/dashboard/ai", label: "AI Tools", icon: AutoAwesomeOutlinedIcon },
   { to: "/dashboard/meetings", label: "Meetings", icon: EventNoteOutlinedIcon },
-  { to: "/dashboard/expenses", label: "Expenses", icon: ReceiptLongOutlinedIcon },
 ];
 
 const PROFILE = "/dashboard/profile";
@@ -101,7 +102,7 @@ function UserAvatar({ size = 28, active = false }: { size?: number; active?: boo
 /**
  * App shell.
  * 📱 Phones (< 900px): slim top bar (← back on inner pages + title) and an
- *    Instagram-style bottom tab bar: Home · Notes · Chat · Tasks · Profile.
+ *    Instagram-style bottom tab bar: Home · Notes · Chat · Expenses · Profile (swipe sideways to switch).
  * 💻 Desktop: a fixed sidebar with icons; profile avatar top-right.
  * Theme + logout live on the Profile page, not in the header.
  */
@@ -167,6 +168,42 @@ export default function DashboardLayout() {
   useEffect(() => {
     document.documentElement.style.setProperty("--bottom-nav", bottomNav);
   }, [bottomNav]);
+
+  // 👉 swipe left / right on a tab screen → the next / previous tab (like Instagram)
+  const TAB_ORDER = [...PAGES.filter((p) => p.tab).map((p) => p.to), PROFILE];
+  const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
+  function onTouchStart(e: React.TouchEvent) {
+    const touch = e.touches[0];
+    swipe.current = null;
+    if (!isMobile || !isTab || e.touches.length > 1) return;
+    // screen edges belong to Android's own Back gesture
+    if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return;
+    // typing, sliders, and sideways-scrolling rows (filter chips…) keep their own swipes
+    let el = e.target as HTMLElement | null;
+    while (el && el !== e.currentTarget) {
+      if (el.matches("input, textarea, [contenteditable='true'], [data-no-swipe], .MuiSlider-root")) return;
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth) return;
+      el = el.parentElement;
+    }
+    swipe.current = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+  }
+  function onTouchEnd(e: React.TouchEvent) {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start) return;
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    // a clear, quick, mostly-sideways flick (not a scroll, not a slow drag)
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - start.t > 700) return;
+    if (window.getSelection()?.toString()) return; // selecting text
+    const i = TAB_ORDER.indexOf(pathname);
+    const next = TAB_ORDER[i + (dx < 0 ? 1 : -1)];
+    if (i === -1 || !next) return;
+    navigator.vibrate?.(8);
+    navigate(next, { direction: dx < 0 ? "forward" : "back" });
+  }
 
   const tabValue = section === PROFILE ? PROFILE : PAGES.find((p) => p.tab && p.to === section)?.to ?? false;
 
@@ -355,6 +392,8 @@ export default function DashboardLayout() {
       {/* ── page ── */}
       <Box
         component="main"
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
         sx={{
           position: "relative",
           zIndex: 1,
