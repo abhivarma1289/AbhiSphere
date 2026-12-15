@@ -18,7 +18,8 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import { usePageHeader } from "../../../layouts/header";
 import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
 import { CodedError, importTransactions, parseStatement } from "../api";
-import { CATEGORY_EMOJI, CREDIT_CATEGORIES, DEBIT_CATEGORIES, TRANSFER, money, type ParsedTransaction } from "../types";
+import { TRANSFER, money, type ParsedTransaction } from "../types";
+import { useExpenseSettings } from "../useExpenseSettings";
 
 type Row = ParsedTransaction & { id: number; on: boolean };
 
@@ -53,6 +54,9 @@ export default function ImportStatementPage() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [menu, setMenu] = useState<{ el: HTMLElement; row: Row } | null>(null);
+  const { settings, save: saveSettings, categoriesFor, emojiFor } = useExpenseSettings();
+  const [account, setAccount] = useState(""); // which bank / card this statement is from
+  const [newAccount, setNewAccount] = useState("");
 
   usePageHeader({ title: "Import statement" }, []);
 
@@ -113,6 +117,7 @@ export default function ImportStatementPage() {
     try {
       const { imported } = await importTransactions(
         chosen.map(({ date, time, amount, type, merchant, note, category }) => ({ date, time, amount, type, merchant, note, category })),
+        account,
       );
       const last = chosen.reduce((m, r) => (r.date > m ? r.date : m), chosen[0].date); // open the statement's month
       navigate(`/dashboard/expenses?month=${last.slice(0, 7)}&imported=${imported}`);
@@ -211,6 +216,45 @@ export default function ImportStatementPage() {
         <Chip variant="outlined" color="error" label={`Spent ${money(totals.spent)}`} />
         <Chip variant="outlined" color="success" label={`Received ${money(totals.received)}`} />
       </Stack>
+      {/* 🏦 which bank / card is this statement from? */}
+      <Box sx={{ mb: 1.5, p: 1.5, borderRadius: 4, border: 1, borderColor: "divider" }}>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>
+          Which bank or card is this?
+        </Typography>
+        <Stack direction="row" flexWrap="wrap" gap={1}>
+          {settings.accounts.map((a) => (
+            <Chip
+              key={a}
+              label={`🏦 ${a}`}
+              color={account === a ? "primary" : "default"}
+              variant={account === a ? "filled" : "outlined"}
+              onClick={() => setAccount(account === a ? "" : a)}
+            />
+          ))}
+        </Stack>
+        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Add: e.g. HDFC Savings"
+            value={newAccount}
+            onChange={(e) => setNewAccount(e.target.value)}
+            slotProps={{ htmlInput: { maxLength: 40 } }}
+          />
+          <Button
+            disabled={!newAccount.trim()}
+            onClick={() => {
+              const a = newAccount.trim();
+              void saveSettings({ accounts: [...settings.accounts.filter((x) => x !== a), a] });
+              setAccount(a);
+              setNewAccount("");
+            }}
+            sx={{ textTransform: "none" }}
+          >
+            Add
+          </Button>
+        </Stack>
+      </Box>
       {ocr && (
         <Alert severity="info" sx={{ mb: 1.5 }}>
           Read from a picture — check the amounts.
@@ -252,7 +296,7 @@ export default function ImportStatementPage() {
               </Typography>
               <Chip
                 size="small"
-                label={`${CATEGORY_EMOJI[r.category] ?? "💸"} ${r.category}${r.learned ? " · learned" : ""}`}
+                label={`${emojiFor(r.category)} ${r.category}${r.learned ? " · learned" : ""}`}
                 onClick={(e) => setMenu({ el: e.currentTarget, row: r })}
                 sx={{ mt: 0.5 }}
               />
@@ -277,9 +321,9 @@ export default function ImportStatementPage() {
       )}
 
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)} slotProps={{ paper: { sx: { maxHeight: 360 } } }}>
-        {(menu?.row.type === "credit" ? CREDIT_CATEGORIES : DEBIT_CATEGORIES).map((c) => (
+        {categoriesFor(menu?.row.type ?? "debit").map((c) => (
           <MenuItem key={c} selected={menu?.row.category === c} onClick={() => menu && setCategory(menu.row, c)}>
-            {CATEGORY_EMOJI[c] ?? "💸"} {c}
+            {emojiFor(c)} {c}
           </MenuItem>
         ))}
       </Menu>

@@ -10,6 +10,8 @@ export interface Expense {
   note: string;
   /** who got / sent the money (statements fill this) */
   merchant?: string;
+  /** which bank / card */
+  account?: string;
   date: string;
   /** true = only the day is known (statement without times) → don't show a time */
   noTime?: boolean;
@@ -25,6 +27,25 @@ export interface ExpenseInput {
   note: string;
   date: string; // ISO
   noTime?: boolean;
+  account?: string;
+}
+
+export interface CustomCategory {
+  name: string;
+  emoji: string;
+  type: "debit" | "credit" | "both";
+}
+
+/** ⚙️ my own categories + bank accounts */
+export interface ExpenseSettings {
+  categories: CustomCategory[];
+  accounts: string[];
+}
+
+export interface TrendPoint {
+  month: string; // "2026-10"
+  debit: number;
+  credit: number;
 }
 
 /** 🧾 one statement row on the review screen */
@@ -46,6 +67,7 @@ export interface ExpenseSummary {
   savings: number;
   count: number;
   byCategory: { category: string; total: number; count: number }[];
+  byAccount: { account: string; debit: number; credit: number; count: number }[];
 }
 
 export const DEBIT_CATEGORIES = [

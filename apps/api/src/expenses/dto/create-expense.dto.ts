@@ -60,6 +60,15 @@ export class CreateExpenseDto {
   @IsBoolean()
   noTime?: boolean;
 
+  @ApiPropertyOptional({
+    example: 'HDFC Savings',
+    description: 'which bank / card',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  account?: string;
+
   @ApiPropertyOptional({ example: 'INR', default: 'INR' })
   @IsOptional()
   @IsIn(['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'])

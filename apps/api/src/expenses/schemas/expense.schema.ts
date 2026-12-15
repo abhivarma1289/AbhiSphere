@@ -31,7 +31,10 @@ export class Expense {
   note: string; // "Lunch with Ravi"
 
   @Prop({ trim: true })
-  merchant?: string; // who got / sent the money ("Swiggy", "Ravi Kumar") — statements fill this
+  merchant?: string;
+
+  @Prop({ trim: true })
+  account?: string; // which bank / card: "HDFC Savings", "ICICI Credit Card" (picked on statement upload) // who got / sent the money ("Swiggy", "Ravi Kumar") — statements fill this
 
   @Prop({
     type: String,
@@ -69,3 +72,33 @@ export class ExpenseRule {
 }
 export const ExpenseRuleSchema = SchemaFactory.createForClass(ExpenseRule);
 ExpenseRuleSchema.index({ userId: 1, key: 1 }, { unique: true });
+
+/** A category the user made themselves ("Pets 🐶", "Gym 🏋️"). */
+@Schema({ _id: false })
+export class CustomCategory {
+  @Prop({ required: true, trim: true })
+  name: string;
+
+  @Prop({ default: '🏷️' })
+  emoji: string;
+
+  @Prop({ type: String, enum: ['debit', 'credit', 'both'], default: 'debit' })
+  type: 'debit' | 'credit' | 'both';
+}
+export const CustomCategorySchema =
+  SchemaFactory.createForClass(CustomCategory);
+
+/** ⚙️ My expense settings: my own categories + my bank accounts (one document per user). */
+@Schema({ timestamps: true, collection: 'expense_settings' })
+export class ExpenseSettings {
+  @Prop({ required: true, unique: true })
+  userId: string;
+
+  @Prop({ type: [CustomCategorySchema], default: [] })
+  categories: CustomCategory[];
+
+  @Prop({ type: [String], default: [] })
+  accounts: string[];
+}
+export const ExpenseSettingsSchema =
+  SchemaFactory.createForClass(ExpenseSettings);

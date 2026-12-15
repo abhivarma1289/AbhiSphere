@@ -28,7 +28,9 @@ import { UpdateExpenseDto } from './dto/update-expense.dto';
 import {
   ExpenseRangeQueryDto,
   ListExpensesQueryDto,
+  TrendQueryDto,
 } from './dto/list-expenses-query.dto';
+import { UpdateExpenseSettingsDto } from './dto/expense-settings.dto';
 
 /** AuthMiddleware puts the verified Firebase user on the request. */
 type AuthedRequest = Request & { user: { uid: string } };
@@ -75,7 +77,7 @@ export class ExpensesController {
   /** ✅ Save the reviewed rows (+ learn my categories) */
   @Post('import')
   importRows(@Req() req: AuthedRequest, @Body() dto: ImportExpensesDto) {
-    return this.statements.import(req.user.uid, dto.items);
+    return this.statements.import(req.user.uid, dto.items, dto.account);
   }
 
   @Post()
@@ -92,6 +94,26 @@ export class ExpensesController {
   @Get('summary')
   summary(@Req() req: AuthedRequest, @Query() q: ExpenseRangeQueryDto) {
     return this.expenses.summary(req.user.uid, q);
+  }
+
+  /** 📈 money in / out per month */
+  @Get('trend')
+  trend(@Req() req: AuthedRequest, @Query() q: TrendQueryDto) {
+    return this.expenses.trend(req.user.uid, q);
+  }
+
+  /** ⚙️ my custom categories + bank accounts */
+  @Get('settings')
+  settings(@Req() req: AuthedRequest) {
+    return this.expenses.settings(req.user.uid);
+  }
+
+  @Put('settings')
+  updateSettings(
+    @Req() req: AuthedRequest,
+    @Body() dto: UpdateExpenseSettingsDto,
+  ) {
+    return this.expenses.updateSettings(req.user.uid, dto);
   }
 
   @Get(':id')

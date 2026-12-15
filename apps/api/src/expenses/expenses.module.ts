@@ -6,6 +6,8 @@ import {
   Expense,
   ExpenseRule,
   ExpenseRuleSchema,
+  ExpenseSettings,
+  ExpenseSettingsSchema,
   ExpenseSchema,
 } from './schemas/expense.schema';
 import { AiModule } from '../ai/ai.module';
@@ -16,6 +18,7 @@ import { StatementImportService } from './statement-import.service';
     MongooseModule.forFeature([
       { name: Expense.name, schema: ExpenseSchema },
       { name: ExpenseRule.name, schema: ExpenseRuleSchema },
+      { name: ExpenseSettings.name, schema: ExpenseSettingsSchema },
     ]),
     AiModule, // statement reading
   ],

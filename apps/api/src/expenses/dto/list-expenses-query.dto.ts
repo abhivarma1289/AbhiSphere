@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -25,6 +26,24 @@ export class ExpenseRangeQueryDto {
   @IsOptional()
   @IsISO8601()
   to?: string;
+
+  @ApiPropertyOptional({
+    description: 'Only this bank / account ("" = entries without one)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  account?: string;
+}
+
+export class TrendQueryDto extends ExpenseRangeQueryDto {
+  @ApiPropertyOptional({
+    example: '+05:30',
+    description: "the user's UTC offset — months are counted in it",
+  })
+  @IsOptional()
+  @Matches(/^[+-](0\d|1[0-4]):[0-5]\d$/)
+  tz?: string;
 }
 
 export class ListExpensesQueryDto extends ExpenseRangeQueryDto {
@@ -38,6 +57,11 @@ export class ListExpensesQueryDto extends ExpenseRangeQueryDto {
   @IsString()
   @MaxLength(30)
   category?: string;
+
+  @ApiPropertyOptional({ enum: ['newest', 'highest'], default: 'newest' })
+  @IsOptional()
+  @IsIn(['newest', 'highest'])
+  sort?: 'newest' | 'highest';
 
   @ApiPropertyOptional({ default: 1, minimum: 1 })
   @IsOptional()

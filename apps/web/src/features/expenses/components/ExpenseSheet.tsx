@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Box, Button, Chip, Drawer, InputBase, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useBackButton } from "../../../lib/useBackButton";
 import { createExpense, deleteExpense, updateExpense } from "../api";
-import { CATEGORY_EMOJI, CREDIT_CATEGORIES, DEBIT_CATEGORIES, type Expense, type ExpenseType } from "../types";
+import type { Expense, ExpenseType } from "../types";
 
 type Props = {
   open: boolean;
@@ -10,6 +10,13 @@ type Props = {
   expense?: Expense;
   onClose: () => void;
   onSaved: () => void;
+  /** built-in + my own categories for spending / money in */
+  categoriesFor: (type: ExpenseType) => string[];
+  emojiFor: (category: string) => string;
+  /** my banks / cards */
+  accounts: string[];
+  /** "+ New category" → opens the settings sheet */
+  onManage?: () => void;
 };
 
 import { toLocalInput } from "../../notes/todoUtils";
@@ -18,11 +25,12 @@ import { toLocalInput } from "../../notes/todoUtils";
  * 💸 Add / edit one entry — a bottom sheet with a BIG amount (number keypad on phones),
  * Spent / Received, category chips, a note and the day.
  */
-export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props) {
+export default function ExpenseSheet({ open, expense, onClose, onSaved, categoriesFor, emojiFor, accounts, onManage }: Props) {
   const [type, setType] = useState<ExpenseType>("debit");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Food");
   const [note, setNote] = useState("");
+  const [account, setAccount] = useState("");
   const [when, setWhen] = useState(toLocalInput(new Date().toISOString())); // "2026-12-15T18:45" local
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -37,6 +45,7 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
     setAmount(expense ? String(expense.amount) : "");
     setCategory(expense?.category ?? "Food");
     setNote(expense?.note ?? "");
+    setAccount(expense?.account ?? "");
     setWhen(toLocalInput(expense?.date ?? new Date().toISOString()));
     setConfirmDelete(false);
     setError("");
@@ -45,12 +54,13 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
 
   const value = Number(amount);
   const valid = amount.trim() !== "" && Number.isFinite(value) && value > 0 && /^\d+(\.\d{1,2})?$/.test(amount.trim());
-  const categories = type === "debit" ? DEBIT_CATEGORIES : CREDIT_CATEGORIES;
+  const listed = categoriesFor(type);
+  const categories = listed.includes(category) ? listed : [...listed, category]; // an old / removed category still shows
 
   function pickType(t: ExpenseType | null) {
     if (!t) return;
     setType(t);
-    const list = t === "debit" ? DEBIT_CATEGORIES : CREDIT_CATEGORIES;
+    const list = categoriesFor(t);
     if (!list.includes(category)) setCategory(t === "debit" ? "Food" : "Salary");
   }
 
@@ -59,7 +69,7 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
     setSaving(true);
     setError("");
     try {
-      const base = { type, amount: value, category, note: note.trim() };
+      const base = { type, amount: value, category, note: note.trim(), account };
       const date = new Date(when).toISOString();
       if (expense) {
         const moved = when !== toLocalInput(expense.date); // only send the time if you changed it (keeps "day only" entries)
@@ -123,13 +133,30 @@ export default function ExpenseSheet({ open, expense, onClose, onSaved }: Props)
           {categories.map((c) => (
             <Chip
               key={c}
-              label={`${CATEGORY_EMOJI[c] ?? "💸"} ${c}`}
+              label={`${emojiFor(c)} ${c}`}
               color={category === c ? "primary" : "default"}
               variant={category === c ? "filled" : "outlined"}
               onClick={() => setCategory(c)}
             />
           ))}
+          {onManage && <Chip label="＋ New" variant="outlined" onClick={onManage} />}
         </Stack>
+
+        {/* 🏦 which bank / card (optional) */}
+        {accounts.length > 0 && (
+          <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 2 }}>
+            {["", ...accounts].map((a) => (
+              <Chip
+                key={a || "none"}
+                size="small"
+                label={a ? `🏦 ${a}` : "No bank"}
+                color={account === a ? "primary" : "default"}
+                variant={account === a ? "filled" : "outlined"}
+                onClick={() => setAccount(a)}
+              />
+            ))}
+          </Stack>
+        )}
 
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 2.5 }}>
           <TextField

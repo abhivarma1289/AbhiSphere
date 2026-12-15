@@ -469,7 +469,11 @@ export class StatementImportService {
   }
 
   /** ✅ Save the rows I ticked + 🧠 remember my categories for next time */
-  async import(userId: string, items: ImportExpenseItemDto[]) {
+  async import(
+    userId: string,
+    items: ImportExpenseItemDto[],
+    account?: string,
+  ) {
     const docs = items.map((i) => ({
       userId,
       type: i.type,
@@ -482,6 +486,7 @@ export class StatementImportService {
       noTime: !i.time,
       currency: 'INR',
       source: 'import' as const,
+      account: account?.trim() || undefined,
     }));
     await this.expenses.insertMany(docs);
 

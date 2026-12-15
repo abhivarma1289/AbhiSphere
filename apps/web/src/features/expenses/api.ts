@@ -1,5 +1,5 @@
 import { getIdToken } from "../../lib/authToken";
-import type { Expense, ExpenseInput, ExpenseSummary, ParsedTransaction } from "./types";
+import type { Expense, ExpenseInput, ExpenseSettings, ExpenseSummary, ParsedTransaction, TrendPoint } from "./types";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
@@ -30,12 +30,41 @@ export function monthRange(month: Date): { from: string; to: string } {
   return { from: from.toISOString(), to: to.toISOString() };
 }
 
-export function listExpenses(range: { from: string; to: string }): Promise<{ items: Expense[]; total: number }> {
-  return authFetch(`/expenses?${new URLSearchParams({ ...range, limit: "500" })}`);
+type Range = { from: string; to: string };
+/** account: undefined = all · "" = entries without an account */
+type Filters = { account?: string; category?: string; sort?: "newest" | "highest" };
+
+const qs = (o: Record<string, string | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v !== undefined) p.set(k, v);
+  return p.toString();
+};
+
+export function listExpenses(range: Range, f: Filters = {}): Promise<{ items: Expense[]; total: number }> {
+  return authFetch(`/expenses?${qs({ ...range, ...f, limit: "500" })}`);
 }
 
-export function expenseSummary(range: { from: string; to: string }): Promise<ExpenseSummary> {
-  return authFetch(`/expenses/summary?${new URLSearchParams(range)}`);
+export function expenseSummary(range: Range, account?: string): Promise<ExpenseSummary> {
+  return authFetch(`/expenses/summary?${qs({ ...range, account })}`);
+}
+
+/** my UTC offset as "+05:30" — months are counted in MY timezone */
+function tzOffset(): string {
+  const m = -new Date().getTimezoneOffset();
+  const pad = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, "0");
+  return `${m >= 0 ? "+" : "-"}${pad(m / 60)}:${pad(m % 60)}`;
+}
+
+export function expenseTrend(range: Range, account?: string): Promise<TrendPoint[]> {
+  return authFetch(`/expenses/trend?${qs({ ...range, account, tz: tzOffset() })}`);
+}
+
+export function getExpenseSettings(): Promise<ExpenseSettings> {
+  return authFetch("/expenses/settings");
+}
+
+export function saveExpenseSettings(s: Partial<ExpenseSettings>): Promise<ExpenseSettings> {
+  return authFetch("/expenses/settings", { method: "PUT", body: JSON.stringify(s) });
 }
 
 export function createExpense(input: ExpenseInput): Promise<Expense> {
@@ -84,6 +113,7 @@ export async function parseStatement(
 /** ✅ save the rows I ticked (the app also learns my categories) */
 export function importTransactions(
   items: Pick<ParsedTransaction, "date" | "time" | "amount" | "type" | "merchant" | "note" | "category">[],
+  account?: string,
 ): Promise<{ imported: number }> {
-  return authFetch("/expenses/import", { method: "POST", body: JSON.stringify({ items }) });
+  return authFetch("/expenses/import", { method: "POST", body: JSON.stringify({ items, account: account || undefined }) });
 }

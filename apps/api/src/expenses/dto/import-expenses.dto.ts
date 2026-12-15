@@ -65,6 +65,15 @@ export class ImportExpensesDto {
   @ValidateNested({ each: true })
   @Type(() => ImportExpenseItemDto)
   items: ImportExpenseItemDto[];
+
+  @ApiPropertyOptional({
+    example: 'HDFC Savings',
+    description: 'the bank / card this statement is from',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  account?: string;
 }
 
 /** multipart field next to the file */
