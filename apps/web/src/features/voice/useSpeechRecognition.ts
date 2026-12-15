@@ -15,6 +15,7 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
   const [error, setError] = useState("");
   const recRef = useRef<SpeechRecognition | null>(null);
   const interimRef = useRef(""); // words heard but not "settled" yet
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // always call the LATEST callbacks (the page re-renders while we listen)
   const onFinalRef = useRef(onFinalText);
   const onEndRef = useRef(onEnd);
@@ -22,12 +23,20 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
   onEndRef.current = onEnd;
 
   /**
-   * `continuous: false` = stop by itself when you pause (Voice mode: "you finished your question").
-   * Default (true) = keep listening until stop() (dictating into a text box).
+   * `continuous: false` = stop by itself when you pause (the BROWSER decides — rough on Android:
+   * a single short word like "hi" often counts as noise).
+   * `endAfterSilenceMs` = WE decide instead: keep listening, and stop once your words have paused
+   * that long (or after `noSpeechMs` with no words at all). Voice mode uses this.
+   * Default = keep listening until stop() (dictating into a text box).
    */
   function start(
     lang: string,
-    { continuous = true, onReady }: { continuous?: boolean; onReady?: () => void } = {},
+    {
+      continuous = true,
+      onReady,
+      endAfterSilenceMs,
+      noSpeechMs = 8000,
+    }: { continuous?: boolean; onReady?: () => void; endAfterSilenceMs?: number; noSpeechMs?: number } = {},
   ) {
     if (!Recognition) return;
     setError("");
@@ -38,9 +47,18 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
     rec.interimResults = true;
     interimRef.current = "";
     // the mic takes a moment to really start (esp. Android) → tell the page WHEN to speak
-    rec.onaudiostart = () => onReady?.();
+    // our own "you finished talking" timer (restarted on every word)
+    const stopIn = (ms: number) => {
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => rec.stop(), ms);
+    };
+    rec.onaudiostart = () => {
+      onReady?.();
+      if (endAfterSilenceMs) stopIn(noSpeechMs); // nobody talks → end after a while
+    };
 
     rec.onresult = (event) => {
+      if (endAfterSilenceMs) stopIn(endAfterSilenceMs); // words arrived → wait for the pause
       let interimText = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
@@ -67,6 +85,7 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
     };
 
     rec.onend = () => {
+      clearTimeout(timerRef.current);
       // one quick word ("yes", "hi") sometimes never gets "settled" → keep it anyway
       const leftover = interimRef.current.trim();
       interimRef.current = "";

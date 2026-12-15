@@ -222,7 +222,8 @@ export default function ChatPage() {
     setVoiceNote("");
     setPhase("listening");
     // chime only when the mic is REALLY recording → a quick "yes" right after it isn't lost
-    speech.start(speechLang, { continuous: false, onReady: () => playChime("start") }); // ends by itself when you pause
+    // WE end the turn after ~1.2 s of quiet (Android's own "stop when you pause" drops a lone "hi" / "yes")
+    speech.start(speechLang, { endAfterSilenceMs: 1200, onReady: () => playChime("start") });
   }
 
   /** Voice: the question the notes couldn't answer — waiting for "yes, search outside" */
