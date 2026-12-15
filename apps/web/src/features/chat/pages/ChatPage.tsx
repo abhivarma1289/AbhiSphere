@@ -37,6 +37,7 @@ import {
   listConversations,
   streamChatMessage,
   decideAction,
+  titleConversation,
   type ChatAction,
   transcribeSpeech,
   type ChatMessage,
@@ -493,6 +494,8 @@ export default function ChatPage() {
     setError("");
     setInput("");
     lastActionsRef.current = [];
+    const isNewChat = !activeId; // first answer of a new chat → name it afterwards
+    let chatId = activeId;
     // show my message + an empty AI bubble right away; chunks fill the AI bubble
     setMessages((prev) => [...prev, { role: "user", content: message }, { role: "assistant", content: "" }]);
     setStreaming(true);
@@ -504,7 +507,10 @@ export default function ChatPage() {
       { conversationId: activeId ?? undefined, message, useNotes: notes },
       {
         onMeta: (data) => {
-          if (typeof data.conversationId === "string") setActiveId(data.conversationId);
+          if (typeof data.conversationId === "string") {
+            chatId = data.conversationId;
+            setActiveId(data.conversationId);
+          }
         },
         onChunk: (piece) => {
           answer += piece;
@@ -554,6 +560,12 @@ export default function ChatPage() {
     setStreaming(false);
     controllerRef.current = null;
     void refreshList(); // new chat appears / moves to the top
+    // 🏷️ a new chat got its first answer → a short AI title (background; the old title stays if it fails)
+    if (isNewChat && chatId && answer) {
+      void titleConversation(chatId)
+        .then(() => refreshList())
+        .catch(() => {});
+    }
     return controller.signal.aborted ? "" : answer;
   }
 

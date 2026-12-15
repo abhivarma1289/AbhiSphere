@@ -87,6 +87,11 @@ export function decideAction(
   });
 }
 
+/** 🏷️ Ask the server to name a new chat with AI (after its first answer). */
+export function titleConversation(id: string): Promise<{ title: string }> {
+  return authFetch(`/conversations/${id}/title`, { method: "POST" });
+}
+
 export function deleteAllConversations(): Promise<{ deleted: number }> {
   return authFetch("/conversations", { method: "DELETE" });
 }

@@ -91,6 +91,10 @@ export class Conversation {
   @Prop({ type: [StoredMessageSchema], default: [] })
   messages: StoredMessage[];
 
+  /** true once the AI named this chat (named only once — the user's own rename will win later) */
+  @Prop({ default: false })
+  aiTitled: boolean;
+
   createdAt: Date;
   updatedAt: Date;
 }

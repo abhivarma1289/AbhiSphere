@@ -73,6 +73,13 @@ export class ConversationsController {
     );
   }
 
+  /** 🏷️ Name this chat with AI (after its first answer). Uses AI quota → AI rate limit. */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post(':id/title')
+  title(@Req() req: AuthedRequest, @Param('id', ParseObjectIdPipe) id: string) {
+    return this.conversations.generateTitle(req.user.uid, id);
+  }
+
   /** Delete ALL my conversations. Declared before ':id' routes on purpose. */
   @Delete()
   removeAll(@Req() req: AuthedRequest) {
