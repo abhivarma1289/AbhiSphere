@@ -1,4 +1,9 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -32,7 +37,7 @@ const inr = (n: number) =>
  *   3. push it to the user's devices, and store the NEXT time (repeat / before / due… from next-remind.ts)
  */
 @Injectable()
-export class RemindersService {
+export class RemindersService implements OnModuleInit {
   private readonly logger = new Logger(RemindersService.name);
   private readonly secret: string;
 
@@ -45,6 +50,63 @@ export class RemindersService {
     private readonly push: PushService,
   ) {
     this.secret = config.get<string>('VAPID_PRIVATE_KEY') ?? '';
+  }
+
+  /**
+   * 🩹 Catch-up: tasks / loans saved BEFORE reminders existed have no `nextRemindAt` yet → work it out once.
+   * Only touches open items that are missing it, so running it on every start is harmless.
+   */
+  async onModuleInit() {
+    const now = new Date();
+    let fixed = 0;
+    const tasks = await this.notes
+      .find({
+        'todo.done': false,
+        'todo.nextRemindAt': { $exists: false },
+        $or: [
+          { 'todo.dueAt': { $gt: now } },
+          { 'todo.remind': { $exists: true } },
+        ],
+      })
+      .select('todo createdAt')
+      .limit(5000)
+      .lean();
+    for (const n of tasks) {
+      const next = nextTaskRemind(
+        {
+          dueAt: n.todo!.dueAt,
+          remind: n.todo!.remind,
+          createdAt: (n as { createdAt?: Date }).createdAt,
+        },
+        now,
+      );
+      if (next) {
+        await this.notes.updateOne(
+          { _id: n._id, 'todo.nextRemindAt': { $exists: false } },
+          { $set: { 'todo.nextRemindAt': next } },
+        );
+        fixed++;
+      }
+    }
+    const loans = await this.debts
+      .find({
+        settledAt: { $exists: false },
+        nextRemindAt: { $exists: false },
+        dueAt: { $exists: true },
+      })
+      .limit(5000)
+      .lean();
+    for (const d of loans) {
+      const next = nextDebtRemind({ dueAt: d.dueAt }, now);
+      if (next) {
+        await this.debts.updateOne(
+          { _id: d._id, nextRemindAt: { $exists: false } },
+          { $set: { nextRemindAt: next } },
+        );
+        fixed++;
+      }
+    }
+    if (fixed) this.logger.log(`reminder catch-up: ${fixed} items scheduled`);
   }
 
   async tick(now = new Date()) {
