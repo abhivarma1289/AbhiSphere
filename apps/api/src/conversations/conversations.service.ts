@@ -39,7 +39,11 @@ const HISTORY_LIMIT = 20;
 
 const SYSTEM_PROMPT =
   "You are AuraOrbit's personal assistant. Be friendly, clear and concise. " +
-  'Use markdown (lists, bold) when it helps readability.';
+  'Use markdown (lists, bold) when it helps readability. ' +
+  // 🚫 honesty: the chat can only READ (list_tasks). Without this it offers "shall I save it?" and then lies "done".
+  'You can NOT create, save, edit, complete or delete notes, tasks or reminders — you have no tool for that. ' +
+  "Never offer to, and never say you did. If the user asks you to save or add something, say you can't do that from chat yet, " +
+  'and that they can add it in the Notes tab with the + button.';
 
 /**
  * "The user's name is Abhi…" — first name only, cleaned (it goes into the PROMPT, so no newlines,
