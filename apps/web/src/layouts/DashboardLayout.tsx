@@ -47,6 +47,7 @@ const SIDEBAR_COLLAPSED = 80;
 const EASE = "cubic-bezier(.2,.8,.2,1)"; // smooth, "settles" at the end
 const SUPPORTS_VIEW_TRANSITIONS = typeof document !== "undefined" && "startViewTransition" in document;
 const BOTTOM_NAV_HEIGHT = 64;
+const NAV_GAP = 10; // the floating tab bar sits this far above the bottom edge
 
 type Page = {
   to: string;
@@ -143,7 +144,7 @@ export default function DashboardLayout() {
   const showBack = isMobile && !isTab; // inner pages → ← back one level
   const backTo = isDetail ? section : "/dashboard";
   // portaled floating buttons live at the end of <body> → give them the tab-bar height too
-  const bottomNav = showBottomNav ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom))` : "0px";
+  const bottomNav = showBottomNav ? `calc(${BOTTOM_NAV_HEIGHT + NAV_GAP}px + env(safe-area-inset-bottom))` : "0px";
   // 🩹 once per app session: make notes saved while the AI was down searchable (quiet, background)
   useEffect(() => {
     try {
@@ -169,13 +170,33 @@ export default function DashboardLayout() {
     document.documentElement.style.setProperty("--bottom-nav", bottomNav);
   }, [bottomNav]);
 
-  // 👉 swipe left / right on a tab screen → the next / previous tab (like Instagram)
+  // 👉 Instagram-style swipe between tabs: the page FOLLOWS your finger and the next tab peeks in
+  // from the side; let go past ~⅓ of the screen (or flick) → it switches, otherwise it springs back.
   const TAB_ORDER = [...PAGES.filter((p) => p.tab).map((p) => p.to), PROFILE];
-  const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const peekRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ x: number; y: number; t: number; dx: number; locked: boolean | null } | null>(null);
+  const [peek, setPeek] = useState<{ to: string; side: "left" | "right" } | null>(null);
+  const tabIndex = TAB_ORDER.indexOf(pathname);
+
+  /** move the page + the peeking tab together (straight on the elements — no re-render per finger move) */
+  function paint(dx: number, animate: boolean) {
+    const ease = animate ? "transform .28s cubic-bezier(.2,.8,.2,1)" : "none";
+    const w = window.innerWidth;
+    if (pageRef.current) {
+      pageRef.current.style.transition = ease;
+      pageRef.current.style.transform = dx ? `translateX(${dx}px)` : "";
+    }
+    if (peekRef.current) {
+      peekRef.current.style.transition = ease;
+      peekRef.current.style.transform = `translateX(${dx < 0 ? w + dx : -w + dx}px)`;
+    }
+  }
+
   function onTouchStart(e: React.TouchEvent) {
     const touch = e.touches[0];
     swipe.current = null;
-    if (!isMobile || !isTab || e.touches.length > 1) return;
+    if (!isMobile || !isTab || tabIndex === -1 || e.touches.length > 1) return;
     // screen edges belong to Android's own Back gesture
     if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return;
     // typing, sliders, and sideways-scrolling rows (filter chips…) keep their own swipes
@@ -186,23 +207,47 @@ export default function DashboardLayout() {
       if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth) return;
       el = el.parentElement;
     }
-    swipe.current = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    swipe.current = { x: touch.clientX, y: touch.clientY, t: Date.now(), dx: 0, locked: null };
   }
-  function onTouchEnd(e: React.TouchEvent) {
-    const start = swipe.current;
+
+  function onTouchMove(e: React.TouchEvent) {
+    const s = swipe.current;
+    if (!s) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - s.x;
+    const dy = touch.clientY - s.y;
+    if (s.locked === null) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return; // not sure yet
+      s.locked = Math.abs(dx) > Math.abs(dy) * 1.3; // sideways → it's a tab swipe; up/down → normal scrolling
+      if (!s.locked) return void (swipe.current = null);
+      if (window.getSelection()?.toString()) return void (swipe.current = null); // selecting text
+    }
+    const next = TAB_ORDER[tabIndex + (dx < 0 ? 1 : -1)];
+    const side = dx < 0 ? "right" : "left";
+    if (next && (peek?.to !== next || peek.side !== side)) setPeek({ to: next, side });
+    s.dx = next ? dx : dx * 0.25; // no tab that way → a little rubber-band
+    paint(s.dx, false);
+  }
+
+  function onTouchEnd() {
+    const s = swipe.current;
     swipe.current = null;
-    if (!start) return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - start.x;
-    const dy = touch.clientY - start.y;
-    // a clear, quick, mostly-sideways flick (not a scroll, not a slow drag)
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - start.t > 700) return;
-    if (window.getSelection()?.toString()) return; // selecting text
-    const i = TAB_ORDER.indexOf(pathname);
-    const next = TAB_ORDER[i + (dx < 0 ? 1 : -1)];
-    if (i === -1 || !next) return;
-    navigator.vibrate?.(8);
-    navigate(next, { direction: dx < 0 ? "forward" : "back" });
+    if (!s?.locked) return;
+    const w = window.innerWidth;
+    const fast = Math.abs(s.dx) > 50 && Math.abs(s.dx) / (Date.now() - s.t) > 0.5; // a flick
+    const next = TAB_ORDER[tabIndex + (s.dx < 0 ? 1 : -1)];
+    if (next && (Math.abs(s.dx) > w * 0.33 || fast)) {
+      navigator.vibrate?.(8);
+      paint(s.dx < 0 ? -w : w, true); // finish the slide…
+      window.setTimeout(() => {
+        navigate(next, { viewTransition: false }); // …the peek is already where the new tab goes
+        paint(0, false);
+        setPeek(null);
+      }, 260);
+    } else {
+      paint(0, true); // spring back
+      window.setTimeout(() => setPeek(null), 300);
+    }
   }
 
   const tabValue = section === PROFILE ? PROFILE : PAGES.find((p) => p.tab && p.to === section)?.to ?? false;
@@ -214,7 +259,7 @@ export default function DashboardLayout() {
         minHeight: "100dvh",
         bgcolor: "background.default",
         // pages use this to keep floating buttons above the tab bar
-        "--bottom-nav": showBottomNav ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom))` : "0px",
+        "--bottom-nav": bottomNav,
       }}
     >
       <AmbientBackground />
@@ -393,8 +438,11 @@ export default function DashboardLayout() {
       <Box
         component="main"
         onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
         sx={{
+          touchAction: isMobile && isTab ? "pan-y" : undefined, // sideways moves come to us, up/down still scrolls
           position: "relative",
           zIndex: 1,
           flexGrow: 1,
@@ -406,7 +454,7 @@ export default function DashboardLayout() {
       >
         <Toolbar sx={{ mt: "env(safe-area-inset-top)" }} />
         {/* most pages: a comfortable centred width · chat: full width (history sits right by the sidebar) */}
-        <Box sx={{ maxWidth: FULL_WIDTH.includes(section) ? "none" : 1100, mx: "auto" }}>
+        <Box ref={pageRef} sx={{ maxWidth: FULL_WIDTH.includes(section) ? "none" : 1100, mx: "auto", willChange: peek ? "transform" : undefined }}>
           <HeaderContext.Provider value={setHeader}>
             {/* ✨ every screen glides in when you open it (key = path → replays on each navigation) */}
             <Box
@@ -442,19 +490,58 @@ export default function DashboardLayout() {
         </Box>
       </Box>
 
+      {/* 👉 the tab peeking in while you swipe */}
+      {peek && (
+        <Box
+          ref={peekRef}
+          aria-hidden
+          sx={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1,
+            bgcolor: "background.default",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 1.5,
+            color: "text.secondary",
+            transform: `translateX(${peek.side === "right" ? "100%" : "-100%"})`,
+            pointerEvents: "none",
+          }}
+        >
+          {(() => {
+            const p = PAGES.find((x) => x.to === peek.to);
+            if (!p) return <UserAvatar size={56} />;
+            const Icon = p.activeIcon ?? p.icon;
+            return <Icon sx={{ fontSize: 56, opacity: 0.8 }} />;
+          })()}
+          <Typography sx={{ fontWeight: 600, fontSize: 18 }}>
+            {peek.to === PROFILE ? "Profile" : (PAGES.find((x) => x.to === peek.to)?.label ?? "")}
+          </Typography>
+        </Box>
+      )}
+
       {/* ── phone bottom tab bar ── */}
       {showBottomNav && (
         <Paper
           elevation={0}
           sx={{
+            // 🫧 a floating frosted pill (like Instagram's new tab bar), not a flat strip
             position: "fixed",
-            left: 0,
-            right: 0,
-            bottom: 0,
+            left: 12,
+            right: 12,
+            bottom: `calc(${NAV_GAP}px + env(safe-area-inset-bottom))`,
+            maxWidth: 520,
+            mx: "auto",
             zIndex: (t) => t.zIndex.appBar,
-            bgcolor: (t) => alpha(t.palette.background.default, 0.72),
-            backdropFilter: "blur(16px) saturate(1.4)",
-            pb: "env(safe-area-inset-bottom)",
+            borderRadius: 999,
+            overflow: "hidden",
+            bgcolor: (t) => alpha(t.palette.background.paper, t.palette.mode === "dark" ? 0.62 : 0.7),
+            backdropFilter: "blur(20px) saturate(1.6)",
+            border: 1,
+            borderColor: (t) => alpha(t.palette.text.primary, 0.08),
+            boxShadow: (t) => (t.palette.mode === "dark" ? "0 8px 28px rgba(0,0,0,.45)" : "0 8px 28px rgba(15,23,42,.14)"),
             viewTransitionName: "aura-tabbar",
           }}
         >
