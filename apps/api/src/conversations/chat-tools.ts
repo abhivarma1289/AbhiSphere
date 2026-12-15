@@ -22,6 +22,7 @@ const TZ_OFFSET = '+05:30';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_TASKS = 25;
 
+/** Read tools — only with notes ON. */
 export const CHAT_TOOLS: ToolDefinition[] = [
   {
     name: 'list_tasks',
@@ -139,6 +140,7 @@ async function listTasks(
   });
 
   const tasks = items.map((n) => ({
+    id: String(n._id), // for complete_task — never show it to the user
     title: n.title,
     done: n.todo?.done ?? false,
     due: n.todo?.dueAt ? when(new Date(n.todo.dueAt)) : 'no due date',
@@ -161,4 +163,211 @@ async function listTasks(
       content: JSON.stringify(tasks[i]),
     })),
   };
+}
+
+// ─────────────── ✍️ Tools that CHANGE data — always "propose → you confirm" (Wave 3 step 2b) ───────────────
+//
+// The AI never saves anything itself. Its call becomes a PROPOSAL (a card with Save / Cancel).
+// Only when the user taps Save (or says "yes" in voice mode) does OUR server run it — using the
+// proposal it stored itself, so nothing the browser sends can change WHAT gets saved.
+
+export type ActionKind = 'create_task' | 'create_note' | 'complete_task';
+
+export interface ChatAction {
+  id: string; // random, for the Save / Cancel buttons
+  kind: ActionKind;
+  title: string;
+  content?: string;
+  dueAt?: Date;
+  priority?: 'low' | 'medium' | 'high';
+  noteId?: string; // complete_task: which task
+  status: 'pending' | 'saving' | 'saved' | 'cancelled';
+  resultNoteId?: string; // after saving: the note that was created / completed
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const str = (v: unknown, max: number) =>
+  typeof v === 'string' ? v.trim().slice(0, max) : '';
+
+/** Tools that create things — available with notes ON or OFF (creating isn't "reading my vault"). */
+export const CREATE_TOOLS: ToolDefinition[] = [
+  {
+    name: 'create_task',
+    description:
+      'Proposes a new task / to-do / reminder for the user to confirm (a card with a Save button appears). ' +
+      'Use it when the user asks to add, remember, or remind them about something. ' +
+      'It is NOT saved until the user confirms — tell them to tap Save (or say "yes" in voice mode). ' +
+      "Dates/times are the user's local time.",
+    parameters: {
+      type: 'object',
+      properties: {
+        title: {
+          type: 'string',
+          description: 'Short task title, e.g. "Pay rent"',
+        },
+        details: { type: 'string', description: 'Optional extra details' },
+        due_date: {
+          type: 'string',
+          description: 'Due day, YYYY-MM-DD (omit if none)',
+        },
+        due_time: {
+          type: 'string',
+          description:
+            'Due time, 24-hour HH:MM (omit if no time; needs due_date)',
+        },
+        priority: { type: 'string', enum: ['low', 'medium', 'high'] },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'create_note',
+    description:
+      'Proposes saving a note for the user to confirm (a card with a Save button appears). ' +
+      'Use it when the user asks to save / note down / write down something. ' +
+      'It is NOT saved until the user confirms.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Short title (3-8 words)' },
+        content: { type: 'string', description: 'The note text' },
+      },
+      required: ['title', 'content'],
+    },
+  },
+];
+
+/** Marking done needs to FIND the task first → only with notes ON (together with list_tasks). */
+export const COMPLETE_TOOL: ToolDefinition = {
+  name: 'complete_task',
+  description:
+    "Proposes marking one of the user's tasks as done, for the user to confirm. " +
+    'Call list_tasks first and pass the task\'s "id" from its result.',
+  parameters: {
+    type: 'object',
+    properties: {
+      task_id: { type: 'string', description: 'The "id" from list_tasks' },
+    },
+    required: ['task_id'],
+  },
+};
+
+export const isActionTool = (name: string): name is ActionKind =>
+  name === 'create_task' || name === 'create_note' || name === 'complete_task';
+
+/**
+ * The AI's call → a validated PROPOSAL (nothing saved). Returns what to tell the AI too.
+ * `action` is undefined when the arguments were unusable.
+ */
+export async function proposeAction(
+  notes: NotesService,
+  userId: string, // 🔒 from the verified token
+  call: ToolCall,
+  id: string,
+): Promise<{ action?: ChatAction; result: unknown }> {
+  const a = call.args;
+  if (call.name === 'create_task') {
+    const title = str(a.title, 160);
+    if (!title) return { result: { error: 'A task needs a title.' } };
+    const date = str(a.due_date, 10);
+    const time = str(a.due_time, 5);
+    let dueAt: Date | undefined;
+    if (DAY.test(date)) {
+      dueAt = new Date(
+        `${date}T${TIME.test(time) ? time : '09:00'}:00${TZ_OFFSET}`,
+      ); // no time → 9 AM
+      if (isNaN(dueAt.getTime())) dueAt = undefined;
+    }
+    const priority =
+      a.priority === 'low' || a.priority === 'high' ? a.priority : 'medium';
+    const action: ChatAction = {
+      id,
+      kind: 'create_task',
+      title,
+      content: str(a.details, 5000) || undefined,
+      dueAt,
+      priority,
+      status: 'pending',
+    };
+    return {
+      action,
+      result: {
+        status: 'waiting_for_user_to_confirm',
+        shown_to_user: {
+          title,
+          due: dueAt ? when(dueAt) : 'no due date',
+          priority,
+        },
+      },
+    };
+  }
+  if (call.name === 'create_note') {
+    const title = str(a.title, 160);
+    const content = str(a.content, 20_000);
+    if (!title && !content) return { result: { error: 'The note is empty.' } };
+    return {
+      action: {
+        id,
+        kind: 'create_note',
+        title: title || content.slice(0, 60),
+        content,
+        status: 'pending',
+      },
+      result: {
+        status: 'waiting_for_user_to_confirm',
+        shown_to_user: { title },
+      },
+    };
+  }
+  if (call.name === 'complete_task') {
+    const noteId = str(a.task_id, 24);
+    if (!/^[a-f0-9]{24}$/.test(noteId))
+      return {
+        result: { error: 'Unknown task — call list_tasks and use its "id".' },
+      };
+    const task = await notes.findOne(userId, noteId).catch(() => null); // 🔒 MY notes only
+    if (!task?.todo) return { result: { error: 'That task was not found.' } };
+    if (task.todo.done)
+      return { result: { error: 'That task is already done.' } };
+    return {
+      action: {
+        id,
+        kind: 'complete_task',
+        title: task.title,
+        noteId,
+        status: 'pending',
+      },
+      result: {
+        status: 'waiting_for_user_to_confirm',
+        shown_to_user: { title: task.title },
+      },
+    };
+  }
+  return { result: { error: `Unknown tool: ${call.name}` } };
+}
+
+/** The user said yes → do it (with the server's own stored proposal). Returns the note's id. */
+export async function runAction(
+  notes: NotesService,
+  userId: string,
+  action: ChatAction,
+): Promise<string> {
+  if (action.kind === 'complete_task' && action.noteId) {
+    await notes.update(userId, action.noteId, { todo: { done: true } });
+    return action.noteId;
+  }
+  const note = await notes.create(userId, {
+    title: action.title,
+    content: action.content ?? '',
+    ...(action.kind === 'create_task'
+      ? {
+          todo: {
+            done: false,
+            dueAt: action.dueAt?.toISOString() ?? null,
+            priority: action.priority ?? 'medium',
+          },
+        }
+      : {}),
+  });
+  return note._id.toString();
 }

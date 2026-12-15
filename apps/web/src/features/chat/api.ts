@@ -11,11 +11,25 @@ export interface MessageSource {
   title: string;
 }
 
+/** ✍️ Something the AI proposed to save — a card with Save / Cancel. Nothing is saved until you confirm. */
+export interface ChatAction {
+  id: string;
+  kind: "create_task" | "create_note" | "complete_task";
+  title: string;
+  content?: string;
+  dueAt?: string;
+  priority?: "low" | "medium" | "high";
+  noteId?: string;
+  status: "pending" | "saving" | "saved" | "cancelled";
+  resultNoteId?: string;
+}
+
 export interface ChatMessage {
   role: ChatRole;
   content: string;
   createdAt?: string;
   sources?: MessageSource[];
+  actions?: ChatAction[];
 }
 
 /** A chat in the list (no messages — those load when you open it). */
@@ -58,6 +72,19 @@ export function getConversation(id: string): Promise<Conversation> {
 
 export function deleteConversation(id: string): Promise<{ ok: boolean }> {
   return authFetch(`/conversations/${id}`, { method: "DELETE" });
+}
+
+/** ✍️ Save / Cancel a proposal card. The server saves ITS OWN copy of the proposal. */
+export function decideAction(
+  conversationId: string,
+  actionId: string,
+  decision: "save" | "cancel",
+): Promise<{ status: ChatAction["status"]; noteId?: string }> {
+  return authFetch(`/conversations/${conversationId}/actions/${actionId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ decision }),
+  });
 }
 
 export function deleteAllConversations(): Promise<{ deleted: number }> {

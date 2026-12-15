@@ -1,5 +1,6 @@
 import { Throttle } from '@nestjs/throttler';
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -17,6 +18,7 @@ import { AiError } from '../ai/providers/chat-provider';
 import { ERROR_MAP } from '../ai/ai-error.filter';
 import { ConversationsService } from './conversations.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { DecideActionDto } from './dto/decide-action.dto';
 
 /** AuthMiddleware puts the verified Firebase user on the request. */
 type AuthedRequest = Request & {
@@ -51,6 +53,24 @@ export class ConversationsController {
   @Get(':id')
   get(@Req() req: AuthedRequest, @Param('id', ParseObjectIdPipe) id: string) {
     return this.conversations.findOne(req.user.uid, id);
+  }
+
+  /** ✍️ Save / Cancel a proposal card (the AI never saves by itself). */
+  @Post(':id/actions/:actionId')
+  decideAction(
+    @Req() req: AuthedRequest,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Param('actionId') actionId: string,
+    @Body() dto: DecideActionDto,
+  ) {
+    if (!/^[a-f0-9]{16}$/.test(actionId))
+      throw new BadRequestException('Bad action id');
+    return this.conversations.decideAction(
+      req.user.uid,
+      id,
+      actionId,
+      dto.decision,
+    );
   }
 
   /** Delete ALL my conversations. Declared before ':id' routes on purpose. */
@@ -130,7 +150,10 @@ export class ConversationsController {
         if (clientGone) break; // user tapped Stop → generator's `finally` saves the partial reply
         if (event.type === 'text') send('chunk', { text: event.text });
         // a tool found more notes (e.g. tasks) → the browser's source list grows
-        else send('sources', { sources: event.sources });
+        else if (event.type === 'sources')
+          send('sources', { sources: event.sources });
+        // ✍️ a proposal → the browser shows a Save / Cancel card
+        else send('action', { action: event.action });
       }
       if (!clientGone) send('done', {});
     } catch (error) {

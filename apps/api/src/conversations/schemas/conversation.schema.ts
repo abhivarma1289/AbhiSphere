@@ -13,6 +13,45 @@ export class MessageSource {
 }
 export const MessageSourceSchema = SchemaFactory.createForClass(MessageSource);
 
+/** ✍️ Something the AI PROPOSED to save (Wave 3 step 2b) — runs only after the user confirms. */
+@Schema({ _id: false })
+export class StoredAction {
+  @Prop({ required: true })
+  id: string;
+
+  @Prop({
+    required: true,
+    enum: ['create_task', 'create_note', 'complete_task'],
+  })
+  kind: 'create_task' | 'create_note' | 'complete_task';
+
+  @Prop({ required: true })
+  title: string;
+
+  @Prop()
+  content?: string;
+
+  @Prop({ type: Date })
+  dueAt?: Date;
+
+  @Prop({ enum: ['low', 'medium', 'high'] })
+  priority?: 'low' | 'medium' | 'high';
+
+  @Prop()
+  noteId?: string;
+
+  @Prop({
+    required: true,
+    enum: ['pending', 'saving', 'saved', 'cancelled'],
+    default: 'pending',
+  })
+  status: 'pending' | 'saving' | 'saved' | 'cancelled';
+
+  @Prop()
+  resultNoteId?: string;
+}
+export const StoredActionSchema = SchemaFactory.createForClass(StoredAction);
+
 /** One message inside a conversation (stored INSIDE the conversation document). */
 @Schema({ _id: false })
 export class StoredMessage {
@@ -28,6 +67,10 @@ export class StoredMessage {
   /** Assistant replies made with "Use my notes": the notes it was given, as [1], [2]… */
   @Prop({ type: [MessageSourceSchema], default: undefined })
   sources?: MessageSource[];
+
+  /** Assistant replies: things it proposed to save (cards with Save / Cancel) */
+  @Prop({ type: [StoredActionSchema], default: undefined })
+  actions?: StoredAction[];
 }
 export const StoredMessageSchema = SchemaFactory.createForClass(StoredMessage);
 

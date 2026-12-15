@@ -36,12 +36,15 @@ import {
   getConversation,
   listConversations,
   streamChatMessage,
+  decideAction,
+  type ChatAction,
   transcribeSpeech,
   type ChatMessage,
   type ConversationSummary,
 } from "../api";
 import ConversationList from "../components/ConversationList";
 import { useVoiceTurn } from "../../voice/useVoiceTurn";
+import ActionCard from "../components/ActionCard";
 import { useSpeechRecognition } from "../../voice/useSpeechRecognition";
 import { useSpeechLang } from "../../voice/speech-langs";
 import { usePageHeader } from "../../../layouts/header";
@@ -82,6 +85,10 @@ const notFoundInNotes = (text: string) => /couldn['’]t find (that|this|it|anyt
 /** Voice: "yes" / "yeah" / "sure" / "haan" … → accept the offer */
 const saidYes = (text: string) =>
   /^(yes|yeah|yep|yup|ok|okay|sure|please|go ahead|do it|search|haan|ha|han|ji|haa)\b/i.test(text.trim());
+
+/** Voice: "no" / "cancel" → turn the proposal down */
+const saidNo = (text: string) =>
+  /^(no|nope|nah|cancel|don'?t|do not|leave it|not now|vaddu|nahi|nahin|mat)\b/i.test(text.trim());
 
 /** "…saving [1] and [3]." → {1, 3} — which sources the answer really used. */
 function citedNumbers(text: string): Set<number> {
@@ -170,6 +177,9 @@ export default function ChatPage() {
   }
 
   const controllerRef = useRef<AbortController | null>(null);
+  const lastActionsRef = useRef<ChatAction[]>([]); // proposals in the latest answer (voice "yes" / "no")
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId; // the CURRENT chat, also inside older callbacks
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // 🎤 voice → appended to the input box (you review it, then send)
@@ -302,6 +312,23 @@ export default function ChatPage() {
 
   /** One voice turn: send → wait for the full answer → read it → listen again. */
   async function talk(question: string, notes = useNotes) {
+    // ✍️ the last answer proposed something ("Shall I save it?") → "yes" saves it, "no" drops it
+    const waiting = lastActionsRef.current.filter((a) => a.status === "pending");
+    lastActionsRef.current = [];
+    if (waiting.length && (saidYes(question) || saidNo(question))) {
+      const yes = saidYes(question);
+      setPhase("thinking");
+      const ok = (await Promise.all(waiting.map((a) => decide(a.id, yes ? "save" : "cancel")))).every(Boolean);
+      if (!voiceModeRef.current) return;
+      const reply = !ok ? "Sorry, that didn't work. Please try again." : yes ? "Done, it's saved." : "Okay, I won't save it.";
+      setPhase("speaking");
+      speakStream(speechLang, {
+        id: "voice-mode",
+        onSentence: setAiCaption,
+        onEnd: () => voiceModeRef.current && listen(),
+      }).finish(reply);
+      return;
+    }
     // "yes" right after "couldn't find it in your notes" → ask the same question WITHOUT notes
     const pending = pendingOutsideRef.current;
     setOffer("");
@@ -465,6 +492,7 @@ export default function ChatPage() {
 
     setError("");
     setInput("");
+    lastActionsRef.current = [];
     // show my message + an empty AI bubble right away; chunks fill the AI bubble
     setMessages((prev) => [...prev, { role: "user", content: message }, { role: "assistant", content: "" }]);
     setStreaming(true);
@@ -490,6 +518,17 @@ export default function ChatPage() {
         },
         onEvent: (name, data) => {
           // RAG: which notes the AI was given → chips under the (still empty) AI bubble
+          // ✍️ the AI proposed something → a Save / Cancel card under its answer
+          if (name === "action" && data.action && typeof data.action === "object") {
+            const action = data.action as ChatAction;
+            lastActionsRef.current.push(action);
+            setMessages((prev) => {
+              const copy = [...prev];
+              const last = copy[copy.length - 1];
+              copy[copy.length - 1] = { ...last, actions: [...(last.actions ?? []), action] };
+              return copy;
+            });
+          }
           if (name === "sources" && Array.isArray(data.sources)) {
             const sources = data.sources as ChatMessage["sources"];
             setMessages((prev) => {
@@ -516,6 +555,30 @@ export default function ChatPage() {
     controllerRef.current = null;
     void refreshList(); // new chat appears / moves to the top
     return controller.signal.aborted ? "" : answer;
+  }
+
+  /** ✍️ Save / Cancel on a card (also used by voice "yes" / "no"). Returns true if it worked. */
+  async function decide(actionId: string, decision: "save" | "cancel"): Promise<boolean> {
+    const conversationId = activeIdRef.current;
+    if (!conversationId) return false;
+    const patch = (changes: Partial<ChatAction>) =>
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.actions?.some((a) => a.id === actionId)
+            ? { ...m, actions: m.actions.map((a) => (a.id === actionId ? { ...a, ...changes } : a)) }
+            : m,
+        ),
+      );
+    if (decision === "save") patch({ status: "saving" });
+    try {
+      const r = await decideAction(conversationId, actionId, decision);
+      patch({ status: r.status, resultNoteId: r.noteId });
+      return r.status === (decision === "save" ? "saved" : "cancelled");
+    } catch (e) {
+      patch({ status: "pending" });
+      setError(e instanceof Error ? e.message : "Could not save");
+      return false;
+    }
   }
 
   /** "Search outside my notes" — notes OFF, same question again to the normal AI */
@@ -748,6 +811,16 @@ export default function ChatPage() {
                           <SpeakButton text={m.content} />
                         </Box>
                       )}
+                      {/* ✍️ what the AI wants to save — nothing happens until you tap Save */}
+                      {!mine &&
+                        m.actions?.map((a) => (
+                          <ActionCard
+                            key={a.id}
+                            action={a}
+                            onDecide={(d) => void decide(a.id, d)}
+                            onOpen={(noteId) => navigate(`/dashboard/notes/${noteId}`)}
+                          />
+                        ))}
                       {/* nothing in my notes → one tap to ask the normal AI the same question */}
                       {!mine &&
                         i === messages.length - 1 &&

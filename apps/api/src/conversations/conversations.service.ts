@@ -7,7 +7,17 @@ import {
   type ChatProvider,
   type ToolCall,
 } from '../ai/providers/chat-provider';
-import { CHAT_TOOLS, runChatTool } from './chat-tools';
+import { randomBytes } from 'node:crypto';
+import {
+  CHAT_TOOLS,
+  COMPLETE_TOOL,
+  CREATE_TOOLS,
+  isActionTool,
+  proposeAction,
+  runAction,
+  runChatTool,
+  type ChatAction,
+} from './chat-tools';
 import { NotesService } from '../notes/notes.service';
 import {
   Conversation,
@@ -26,7 +36,11 @@ export interface NoteSource {
 /** What streamReply() yields: reply text, or an updated list of citable notes (after a tool ran). */
 export type ReplyEvent =
   | { type: 'text'; text: string }
-  | { type: 'sources'; sources: { noteId: string; title: string }[] };
+  | { type: 'sources'; sources: { noteId: string; title: string }[] }
+  | { type: 'action'; action: ChatAction }; // ✍️ a proposal → a Save / Cancel card
+
+/** Max proposals (cards) per reply */
+const MAX_ACTIONS = 5;
 
 /** Max tool rounds per answer (ask → run → ask again…). Then the AI must answer. */
 const MAX_TOOL_ROUNDS = 3;
@@ -40,10 +54,11 @@ const HISTORY_LIMIT = 20;
 const SYSTEM_PROMPT =
   "You are AuraOrbit's personal assistant. Be friendly, clear and concise. " +
   'Use markdown (lists, bold) when it helps readability. ' +
-  // 🚫 honesty: the chat can only READ (list_tasks). Without this it offers "shall I save it?" and then lies "done".
-  'You can NOT create, save, edit, complete or delete notes, tasks or reminders — you have no tool for that. ' +
-  "Never offer to, and never say you did. If the user asks you to save or add something, say you can't do that from chat yet, " +
-  'and that they can add it in the Notes tab with the + button.';
+  // ✍️ saving = PROPOSE with a tool → the user confirms. Without this rule it says "done!" without saving anything.
+  'To add a task/reminder or save a note, call create_task / create_note: that shows the user a card, and NOTHING ' +
+  'is saved until they tap Save (or say "yes" in voice mode). So never say it is saved or added — say e.g. ' +
+  '"Here it is — tap Save to add it." (voice mode: "Shall I save it?"). ' +
+  "You can not edit or delete anything. If a tool is not available, say you can't do that from here.";
 
 /**
  * "The user's name is Abhi…" — first name only, cleaned (it goes into the PROMPT, so no newlines,
@@ -247,7 +262,12 @@ export class ConversationsService {
       todayLine();
 
     // 🛠️ tools only when "Use my notes" is ON — OFF means "don't look at my vault"
-    const tools = sources !== null ? CHAT_TOOLS : undefined;
+    // notes ON: read + mark done + create · notes OFF: only create (creating isn't "reading my vault")
+    const tools =
+      sources !== null
+        ? [...CHAT_TOOLS, COMPLETE_TOOL, ...CREATE_TOOLS]
+        : CREATE_TOOLS;
+    const actions: ChatAction[] = []; // ✍️ proposals in THIS reply
     // every citable note: RAG sources [1..n], then tool results [n+1…] (same note → same number)
     const cited: { noteId: string; title: string }[] = (sources ?? []).map(
       (s) => ({
@@ -290,8 +310,32 @@ export class ConversationsService {
 
         // run the tools (for THIS user only), number their notes for citations
         const before = cited.length;
+        const proposed: ChatAction[] = [];
         const results = await Promise.all(
           calls.slice(0, 3).map(async (call) => {
+            // ✍️ a change → only a PROPOSAL (nothing saved until the user confirms)
+            if (isActionTool(call.name)) {
+              if (actions.length + proposed.length >= MAX_ACTIONS)
+                return {
+                  id: call.id,
+                  name: call.name,
+                  result: {
+                    error:
+                      'Too many at once — ask the user to add the rest separately.',
+                  },
+                };
+              const p = await proposeAction(
+                this.notes,
+                userId,
+                call,
+                randomBytes(8).toString('hex'),
+              );
+              if (p.action) proposed.push(p.action);
+              this.logger.log(
+                `Tool ${call.name} → ${p.action ? 'proposed' : 'rejected'}`,
+              );
+              return { id: call.id, name: call.name, result: p.result };
+            }
             const run = await runChatTool(this.notes, userId, call);
             const rows = (run.result as { tasks?: Record<string, unknown>[] })
               .tasks;
@@ -304,6 +348,10 @@ export class ConversationsService {
         );
         if (cited.length > before)
           yield { type: 'sources', sources: [...cited] };
+        for (const action of proposed) {
+          actions.push(action);
+          yield { type: 'action', action };
+        }
 
         // the AI's call + our answer go into the conversation, then ask again
         messages.push({
@@ -315,7 +363,7 @@ export class ConversationsService {
       }
     } finally {
       // d) Save response even if streaming is interrupted
-      if (full) {
+      if (full || actions.length) {
         await this.conversationModel.updateOne(
           {
             _id: conversation._id,
@@ -325,9 +373,10 @@ export class ConversationsService {
             $push: {
               messages: {
                 role: 'assistant',
-                content: full,
+                content: full || 'Here it is — tap Save to add it.', // (content can't be empty)
                 createdAt: new Date(),
                 sources: sources === null ? undefined : cited,
+                actions: actions.length ? actions : undefined,
                 // id + title only (not the text: notes change, and it would bloat the chat).
                 // Notes OFF → undefined → the field isn't saved at all.
               },
@@ -335,6 +384,89 @@ export class ConversationsService {
           },
         );
       }
+    }
+  }
+
+  /**
+   * ✍️ Save / Cancel on a proposal card (or "yes" in voice mode).
+   * Runs the proposal THIS server stored — the browser only says which one and yes/no.
+   * Safe against double taps: the first tap "claims" it (pending → saving) atomically.
+   */
+  async decideAction(
+    userId: string,
+    conversationId: string,
+    actionId: string,
+    decision: 'save' | 'cancel',
+  ): Promise<{ status: ChatAction['status']; noteId?: string }> {
+    const where = {
+      _id: conversationId,
+      userId, // 🔒 only MY conversation
+    };
+    const arrayFilters = [{ 'm.actions.id': actionId }, { 'a.id': actionId }];
+    const setStatus = (
+      status: string,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      $set: {
+        'messages.$[m].actions.$[a].status': status,
+        ...Object.fromEntries(
+          Object.entries(extra).map(([k, v]) => [
+            `messages.$[m].actions.$[a].${k}`,
+            v,
+          ]),
+        ),
+      },
+    });
+
+    // claim it: only a PENDING action can be decided (double tap → second one does nothing)
+    const claimed = await this.conversationModel.updateOne(
+      {
+        ...where,
+        messages: {
+          $elemMatch: {
+            actions: { $elemMatch: { id: actionId, status: 'pending' } },
+          },
+        },
+      },
+      setStatus(decision === 'save' ? 'saving' : 'cancelled'),
+      { arrayFilters },
+    );
+
+    const current = async () => {
+      const doc = await this.conversationModel
+        .findOne({ ...where, 'messages.actions.id': actionId })
+        .select('messages.actions')
+        .lean();
+      if (!doc) throw new NotFoundException('Not found');
+      for (const m of doc.messages) {
+        const a = m.actions?.find((x) => x.id === actionId);
+        if (a) return a as ChatAction;
+      }
+      throw new NotFoundException('Not found');
+    };
+
+    if (claimed.modifiedCount === 0) {
+      const a = await current(); // already decided (or never existed → 404)
+      return { status: a.status, noteId: a.resultNoteId };
+    }
+    if (decision === 'cancel') return { status: 'cancelled' };
+
+    const action = await current();
+    try {
+      const noteId = await runAction(this.notes, userId, action);
+      await this.conversationModel.updateOne(
+        where,
+        setStatus('saved', { resultNoteId: noteId }),
+        { arrayFilters },
+      );
+      this.logger.log(`Action ${action.kind} saved → ${noteId}`);
+      return { status: 'saved', noteId };
+    } catch (error) {
+      // put it back, so the user can try again
+      await this.conversationModel.updateOne(where, setStatus('pending'), {
+        arrayFilters,
+      });
+      throw error;
     }
   }
 }
