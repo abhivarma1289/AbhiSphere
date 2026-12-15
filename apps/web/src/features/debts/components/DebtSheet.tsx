@@ -18,7 +18,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { useBackButton } from "../../../lib/useBackButton";
 import { money } from "../../expenses/types";
 import { createDebt, deleteDebt, removeDebtPayment, updateDebt } from "../api";
-import { contactsSupported, pickContacts } from "../contacts";
+import { contactsHelp, contactsSupported, pickContacts } from "../contacts";
 import type { Debt, DebtDirection } from "../types";
 
 type Props = {
@@ -65,6 +65,7 @@ export default function DebtSheet({ open, debt, initialDirection = "borrowed", o
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
+  const [tip, setTip] = useState(""); // no contact picker on this phone → how to get it
   useBackButton(open, onClose);
 
   useEffect(() => {
@@ -76,6 +77,7 @@ export default function DebtSheet({ open, debt, initialDirection = "borrowed", o
     setDue(debt?.dueAt ? dayInput(new Date(debt.dueAt)) : "");
     setNote(debt?.note ?? "");
     setConfirmDelete(false);
+    setTip("");
     setError("");
     setSaving(false);
   }, [open, debt, initialDirection]);
@@ -84,6 +86,7 @@ export default function DebtSheet({ open, debt, initialDirection = "borrowed", o
   const valid = !!name.trim() && /^\d+(\.\d{1,2})?$/.test(amount.trim()) && value > 0;
 
   async function fromContacts() {
+    if (!contactsSupported()) return setTip(contactsHelp());
     const [p] = await pickContacts(false);
     if (!p) return;
     setName(p.name);
@@ -167,17 +170,25 @@ export default function DebtSheet({ open, debt, initialDirection = "borrowed", o
             autoFocus={!debt}
             slotProps={{ htmlInput: { maxLength: 60 } }}
           />
-          {contactsSupported() && (
-            <Button variant="outlined" onClick={() => void fromContacts()} startIcon={<ContactsOutlinedIcon />} sx={{ textTransform: "none", whiteSpace: "nowrap", borderRadius: 5 }}>
-              Contacts
-            </Button>
-          )}
+          <Button variant="outlined" onClick={() => void fromContacts()} startIcon={<ContactsOutlinedIcon />} sx={{ textTransform: "none", whiteSpace: "nowrap", borderRadius: 5 }}>
+            Contacts
+          </Button>
         </Stack>
-        {phone && (
-          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-            📞 {phone}
-          </Typography>
+        {tip && (
+          <Alert severity="info" onClose={() => setTip("")} sx={{ mt: 1 }}>
+            {tip}
+          </Alert>
         )}
+        {/* 📞 optional — lets you send a WhatsApp reminder for money they owe you */}
+        <TextField
+          label="Phone (optional — for WhatsApp reminders)"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value.replace(/[^\d+ -]/g, ""))}
+          size="small"
+          fullWidth
+          slotProps={{ htmlInput: { inputMode: "tel", maxLength: 30 } }}
+          sx={{ mt: 1.5 }}
+        />
 
         {/* how much */}
         <Stack direction="row" alignItems="baseline" justifyContent="center" sx={{ my: 2 }}>

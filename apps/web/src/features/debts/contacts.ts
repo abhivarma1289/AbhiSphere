@@ -10,6 +10,15 @@ type ContactsManager = {
 };
 const manager = (): ContactsManager | undefined => (navigator as Navigator & { contacts?: ContactsManager }).contacts;
 
+export const isIPhone = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+/** what to tell people whose browser has no contact picker */
+export function contactsHelp(): string {
+  if (isIPhone())
+    return "iPhone keeps the contact picker off by default. To turn it on: Settings → Apps → Safari → Advanced → Feature Flags → “Contact Picker API”, then reopen the app. Or just type the name and number.";
+  return "This browser can't open your contacts. Use Chrome on Android, or type the name and number.";
+}
+
 export const contactsSupported = () => typeof navigator !== "undefined" && !!manager() && "ContactsManager" in window;
 
 export async function pickContacts(multiple = false): Promise<DebtPerson[]> {

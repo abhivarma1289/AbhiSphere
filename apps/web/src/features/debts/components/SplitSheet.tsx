@@ -4,7 +4,7 @@ import ContactsOutlinedIcon from "@mui/icons-material/ContactsOutlined";
 import { useBackButton } from "../../../lib/useBackButton";
 import { money } from "../../expenses/types";
 import { splitBill } from "../api";
-import { contactsSupported, pickContacts } from "../contacts";
+import { contactsHelp, contactsSupported, pickContacts } from "../contacts";
 import type { DebtPerson } from "../types";
 
 type Props = {
@@ -30,6 +30,7 @@ export default function SplitSheet({ open, onClose, onSaved, categories, emojiFo
   const [category, setCategory] = useState("Food");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [tip, setTip] = useState("");
   useBackButton(open, onClose);
 
   useEffect(() => {
@@ -42,6 +43,7 @@ export default function SplitSheet({ open, onClose, onSaved, categories, emojiFo
     setLogMyShare(true);
     setCategory("Food");
     setError("");
+    setTip("");
     setSaving(false);
   }, [open]);
 
@@ -125,18 +127,21 @@ export default function SplitSheet({ open, onClose, onSaved, categories, emojiFo
               Add
             </Button>
           ) : (
-            contactsSupported() && (
-              <Button
-                variant="outlined"
-                onClick={async () => add(await pickContacts(true))}
-                startIcon={<ContactsOutlinedIcon />}
-                sx={{ textTransform: "none", whiteSpace: "nowrap", borderRadius: 5 }}
-              >
-                Contacts
-              </Button>
-            )
+            <Button
+              variant="outlined"
+              onClick={async () => (contactsSupported() ? add(await pickContacts(true)) : setTip(contactsHelp()))}
+              startIcon={<ContactsOutlinedIcon />}
+              sx={{ textTransform: "none", whiteSpace: "nowrap", borderRadius: 5 }}
+            >
+              Contacts
+            </Button>
           )}
         </Stack>
+        {tip && (
+          <Alert severity="info" onClose={() => setTip("")} sx={{ mt: 1 }}>
+            {tip}
+          </Alert>
+        )}
 
         <FormControlLabel
           sx={{ mt: 1.5 }}
