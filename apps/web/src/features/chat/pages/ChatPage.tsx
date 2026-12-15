@@ -209,6 +209,7 @@ export default function ChatPage() {
       }
       else {
         setVoiceNote("Didn't catch that — tap to talk");
+        console.info("[voice] nothing heard:", speech.trace);
         setPhase("idle");
       }
     },
@@ -223,7 +224,8 @@ export default function ChatPage() {
     setPhase("listening");
     // chime only when the mic is REALLY recording → a quick "yes" right after it isn't lost
     // WE end the turn after ~1.2 s of quiet (Android's own "stop when you pause" drops a lone "hi" / "yes")
-    speech.start(speechLang, { endAfterSilenceMs: 1200, onReady: () => playChime("start") });
+    playChime("start"); // same order as dictation (which works well on Android): chime, THEN the mic
+    speech.start(speechLang, { endAfterSilenceMs: 1200 });
   }
 
   /** Voice: the question the notes couldn't answer — waiting for "yes, search outside" */
@@ -813,6 +815,7 @@ export default function ChatPage() {
         heard={[heard, speech.interim].filter(Boolean).join(" ")}
         aiCaption={aiCaption}
         note={voiceNote || speech.error}
+        debug={voiceNote ? speech.trace : ""}
         useNotes={useNotes}
         offer={voiceOffer ? { label: "Search outside my notes", onClick: () => {
                 if (speech.listening) speech.stop(); // the tap IS the answer — stop listening

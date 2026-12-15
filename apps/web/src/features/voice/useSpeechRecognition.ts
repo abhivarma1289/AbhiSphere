@@ -15,6 +15,10 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
   const [error, setError] = useState("");
   const recRef = useRef<SpeechRecognition | null>(null);
   const interimRef = useRef(""); // words heard but not "settled" yet
+  // 🔍 what the mic did in the last turn — shown when it "didn't catch that" (so we can see WHY)
+  const traceRef = useRef<string[]>([]);
+  const [trace, setTrace] = useState("");
+  const note = (step: string) => traceRef.current.push(step);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // always call the LATEST callbacks (the page re-renders while we listen)
   const onFinalRef = useRef(onFinalText);
@@ -46,13 +50,20 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
     rec.continuous = continuous;
     rec.interimResults = true;
     interimRef.current = "";
+    traceRef.current = [`start ${lang}`];
+    setTrace("");
     // the mic takes a moment to really start (esp. Android) → tell the page WHEN to speak
     // our own "you finished talking" timer (restarted on every word)
     const stopIn = (ms: number) => {
       clearTimeout(timerRef.current);
+      note("end");
+      setTrace(traceRef.current.join(" → "));
       timerRef.current = setTimeout(() => rec.stop(), ms);
     };
+    rec.onspeechstart = () => note("speech");
+    rec.onspeechend = () => note("speech-end");
     rec.onaudiostart = () => {
+      note("mic-on");
       onReady?.();
       if (endAfterSilenceMs) stopIn(noSpeechMs); // nobody talks → end after a while
     };
@@ -63,6 +74,7 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
         const text = result[0].transcript;
+        note(`${result.isFinal ? "final" : "guess"}:"${text.trim().slice(0, 20)}"`);
         if (result.isFinal) {
           interimRef.current = "";
           onFinalRef.current(text);
@@ -75,6 +87,7 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
     };
 
     rec.onerror = (event) => {
+      note(`error:${event.error}`);
       if (event.error === "not-allowed") {
         setError("Microphone permission denied.");
       } else if (event.error === "no-speech") {
@@ -104,5 +117,5 @@ export function useSpeechRecognition(onFinalText: (text: string) => void, onEnd?
     recRef.current?.stop(); // delivers the last final result, then onend fires
   }
 
-  return { supported, listening, interim, error, start, stop };
+  return { supported, listening, interim, error, trace, start, stop };
 }

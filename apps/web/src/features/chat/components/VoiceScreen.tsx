@@ -39,6 +39,7 @@ type Props = {
   heard: string; // live words while YOU speak
   aiCaption: string; // the sentence the AI is saying now
   note?: string; // e.g. "Didn't catch that"
+  debug?: string; // 🔍 temporary: what the mic did (start → mic-on → speech → end)
   useNotes: boolean;
   /** e.g. "Search outside my notes" after the notes had no answer */
   offer?: { label: string; onClick: () => void };
@@ -61,7 +62,7 @@ const glass = {
  * 🎧 Full-screen voice conversation — clean, dark, one glowing sphere.
  * Warm sphere = you're talking · cool sphere = the AI is talking.
  */
-export default function VoiceScreen({ open, phase, heard, aiCaption, note, useNotes, offer, onOrb, onMic, onExit }: Props) {
+export default function VoiceScreen({ open, phase, heard, aiCaption, note, debug, useNotes, offer, onOrb, onMic, onExit }: Props) {
   useBackButton(open, onExit); // 📱 phone Back = end
   const p = PALETTE[phase];
   const sp = SPEED[phase];
@@ -214,7 +215,10 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, useNo
         )}
         {phase === "thinking" && <Typography sx={{ fontSize: 16, color: "rgba(255,255,255,.45)" }}>{useNotes ? "Looking through your notes…" : "Thinking…"}</Typography>}
         {phase === "idle" && (
-          <Typography sx={{ fontSize: 16, color: "rgba(255,255,255,.45)" }}>{note || "Tap the sphere or the mic to talk"}</Typography>
+          <Box>
+            <Typography sx={{ fontSize: 16, color: "rgba(255,255,255,.45)" }}>{note || "Tap the sphere or the mic to talk"}</Typography>
+            {debug && <Typography sx={{ mt: 1.5, fontSize: 11, fontFamily: "monospace", color: "rgba(255,255,255,.35)" }}>{debug}</Typography>}
+          </Box>
         )}
       </Box>
 
