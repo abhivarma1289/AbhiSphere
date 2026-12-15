@@ -10,7 +10,10 @@ import { useRef, useState } from "react";
  *      Gemini writes down the words.
  *   No talking at all for a while → `onTurn(null)` ("didn't catch that").
  *
- * The mic stays open for the whole voice session (fast turns, one permission prompt) — call release() to close it.
+ * 🎧 The mic is opened for ONE listening turn and fully closed right after. An open mic puts Android into
+ * "call mode" — Bluetooth headphones then drop to the phone-call profile (8–16 kHz mono) and the AI's
+ * voice sounds garbled ("gur gur"). Closed mic → headphones go back to music quality while the AI speaks.
+ * (Re-opening is quick and doesn't ask for permission again.)
  */
 
 const TICK_MS = 50;
@@ -61,6 +64,15 @@ export function useVoiceTurn(onTurn: (clip: Blob | null) => void) {
     return stream;
   }
 
+  /** 🎧 Mic fully off (the phone leaves "call mode", headphones go back to music quality). */
+  function closeMic() {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    void ctxRef.current?.close().catch(() => {});
+    ctxRef.current = null;
+    analyserRef.current = null;
+  }
+
   /** How loud the mic is right now (0 = silence … ~0.5 = shouting). */
   function volume(buf: Float32Array<ArrayBuffer>): number {
     analyserRef.current?.getFloatTimeDomainData(buf);
@@ -100,6 +112,8 @@ export function useVoiceTurn(onTurn: (clip: Blob | null) => void) {
         setListening(false);
         setTalking(false);
       }
+      // turn over → mic off (unless a NEW turn already opened its own)
+      if (!recorderRef.current && streamRef.current === stream) closeMic();
       if (discarded.current) return;
       const send = heardSpeech || forceRef.current;
       onTurnRef.current(send && chunks.length ? new Blob(chunks, { type: recorder.mimeType || mimeType || "audio/webm" }) : null);
@@ -157,16 +171,13 @@ export function useVoiceTurn(onTurn: (clip: Blob | null) => void) {
     setListening(false);
     setTalking(false);
     if (recorder.state === "recording") recorder.stop(); // its onstop clears its own timer
+    closeMic();
   }
 
   /** Voice mode closed → close the mic completely (the phone's mic indicator goes off). */
   function release() {
     cancel();
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    void ctxRef.current?.close();
-    ctxRef.current = null;
-    analyserRef.current = null;
+    closeMic();
   }
 
   return { supported, listening, talking, error, start, stop, cancel, release };
