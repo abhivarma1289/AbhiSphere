@@ -31,6 +31,9 @@ import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
 import GridOnOutlinedIcon from "@mui/icons-material/GridOnOutlined";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import { exportExcel, exportPdf } from "../export";
+import { debtSummary } from "../../debts/api";
+import type { DebtSummary } from "../../debts/types";
+import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import { useSmoothNavigate } from "../../../lib/useSmoothNavigate";
@@ -140,6 +143,14 @@ export default function ExpensesPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | undefined>();
+  const [debts, setDebts] = useState<DebtSummary | null>(null); // 🤝 lend & borrow card
+  useEffect(() => {
+    debtSummary()
+      .then(setDebts)
+      .catch(() => {
+        /* the card just stays hidden */
+      });
+  }, []);
   const [exportEl, setExportEl] = useState<HTMLElement | null>(null);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState(() => (params.get("imported") ? `Imported ${params.get("imported")} entries` : ""));
@@ -423,6 +434,34 @@ export default function ExpensesPage() {
           )}
         </Stack>
       </Box>
+
+      {/* 🤝 lend & borrow */}
+      <ButtonBase
+        onClick={() => navigate("/dashboard/expenses/debts")}
+        sx={{ ...card, display: "flex", width: "100%", justifyContent: "space-between", textAlign: "left" }}
+      >
+        <Box>
+          <Typography variant="subtitle2">🤝 Lend & borrow</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {debts && (debts.iOwe || debts.owedToMe) ? (
+              <>
+                You owe{" "}
+                <Box component="span" sx={{ color: "error.main", fontWeight: 600 }}>
+                  {money(debts.iOwe)}
+                </Box>{" "}
+                · owed to you{" "}
+                <Box component="span" sx={{ color: "success.main", fontWeight: 600 }}>
+                  {money(debts.owedToMe)}
+                </Box>
+                {debts.overdue ? ` · ${debts.overdue} overdue` : ""}
+              </>
+            ) : (
+              "Borrowed, lent, split a bill"
+            )}
+          </Typography>
+        </Box>
+        <ChevronRightRoundedIcon color="action" />
+      </ButtonBase>
 
       {/* 📈 month by month — tap a month to open it */}
       {trend.length > 0 && (

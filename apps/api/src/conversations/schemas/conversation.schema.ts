@@ -22,9 +22,20 @@ export class StoredAction {
 
   @Prop({
     required: true,
-    enum: ['create_task', 'create_note', 'complete_task', 'add_expense'],
+    enum: [
+      'create_task',
+      'create_note',
+      'complete_task',
+      'add_expense',
+      'add_debt',
+    ],
   })
-  kind: 'create_task' | 'create_note' | 'complete_task' | 'add_expense';
+  kind:
+    | 'create_task'
+    | 'create_note'
+    | 'complete_task'
+    | 'add_expense'
+    | 'add_debt';
 
   @Prop({ required: true })
   title: string;
@@ -54,6 +65,13 @@ export class StoredAction {
 
   @Prop()
   category?: string;
+
+  /** add_debt: 🤝 who · borrowed / lent */
+  @Prop()
+  person?: string;
+
+  @Prop({ type: String, enum: ['borrowed', 'lent'] })
+  debtDirection?: 'borrowed' | 'lent';
 
   @Prop({ type: Date })
   date?: Date;

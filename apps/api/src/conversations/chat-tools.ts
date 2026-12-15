@@ -1,6 +1,7 @@
 import type { ToolCall, ToolDefinition } from '../ai/providers/chat-provider';
 import type { NotesService } from '../notes/notes.service';
 import type { ExpensesService } from '../expenses/expenses.service';
+import type { DebtsService } from '../debts/debts.service';
 import {
   CREDIT_CATEGORIES,
   DEBIT_CATEGORIES,
@@ -33,6 +34,7 @@ import {
 export interface ToolDeps {
   notes: NotesService;
   expenses: ExpensesService;
+  debts: DebtsService;
 }
 
 /** Dates the AI sends are the user's local days (India for now — same as todayLine()). */
@@ -94,6 +96,24 @@ export const CHAT_TOOLS: ToolDefinition[] = [
       required: ['from', 'to'],
     },
   },
+  {
+    name: 'list_debts',
+    description:
+      'Money between the user and other people: what they BORROWED (they owe it) and LENT (others owe them), ' +
+      'with what is left to pay back and the return-by date. Use it for "who owes me", "how much do I owe Jagadesh", ' +
+      '"any money to return this month?", "did Ravi pay me back?".',
+    parameters: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['open', 'settled', 'all'],
+          description: 'open = not fully paid back yet (default)',
+        },
+        person: { type: 'string', description: 'Only this person (name)' },
+      },
+    },
+  },
 ];
 
 /** A task the AI got back — also shown as a tappable source in the chat. */
@@ -132,6 +152,8 @@ export async function runChatTool(
       return await listTasks(deps.notes, userId, call.args);
     if (call.name === 'expense_summary')
       return await expenseSummary(deps.expenses, userId, call.args);
+    if (call.name === 'list_debts')
+      return await listDebts(deps.debts, userId, call.args);
     return { result: { error: `Unknown tool: ${call.name}` }, sources: [] };
   } catch {
     return {
@@ -268,6 +290,44 @@ async function expenseSummary(
   };
 }
 
+async function listDebts(
+  debts: DebtsService,
+  userId: string,
+  args: Record<string, unknown>,
+): Promise<ToolRun> {
+  const status =
+    args.status === 'settled' || args.status === 'all' ? args.status : 'open';
+  const person = str(args.person, 60) || undefined;
+  const [list, sum] = await Promise.all([
+    debts.findAll(userId, { status, person }),
+    debts.summary(userId),
+  ]);
+  return {
+    result: {
+      currency: 'INR',
+      totals_open: {
+        user_owes_others: sum.iOwe,
+        others_owe_user: sum.owedToMe,
+      },
+      items: list.slice(0, 30).map((d) => ({
+        person: d.person.name,
+        direction:
+          d.direction === 'borrowed'
+            ? 'user borrowed (user must pay back)'
+            : 'user lent (they must pay the user back)',
+        amount: d.amount,
+        paid_back: d.paid,
+        remaining: d.remaining,
+        date: when(new Date(d.date)),
+        return_by: d.dueAt ? when(new Date(d.dueAt)) : 'no date',
+        settled: !!d.settledAt,
+        note: d.note.slice(0, 120),
+      })),
+    },
+    sources: [],
+  };
+}
+
 // ─────────────── ✍️ Tools that CHANGE data — always "propose → you confirm" (Wave 3 step 2b) ───────────────
 //
 // The AI never saves anything itself. Its call becomes a PROPOSAL (a card with Save / Cancel).
@@ -278,7 +338,8 @@ export type ActionKind =
   | 'create_task'
   | 'create_note'
   | 'complete_task'
-  | 'add_expense';
+  | 'add_expense'
+  | 'add_debt';
 
 export interface ChatAction {
   id: string; // random, for the Save / Cancel buttons
@@ -292,7 +353,9 @@ export interface ChatAction {
   amount?: number; // add_expense
   expenseType?: 'debit' | 'credit'; // add_expense: spent / received
   category?: string; // add_expense
-  date?: Date; // add_expense: when
+  date?: Date; // add_expense / add_debt: when
+  person?: string; // add_debt: who
+  debtDirection?: 'borrowed' | 'lent'; // add_debt
   status: 'pending' | 'saving' | 'saved' | 'cancelled';
   resultNoteId?: string; // after saving: the note that was created / completed
 }
@@ -395,6 +458,43 @@ export const CREATE_TOOLS: ToolDefinition[] = [
       required: ['amount'],
     },
   },
+  {
+    name: 'add_debt',
+    description:
+      'Proposes recording money BORROWED from or LENT to a person, for the user to confirm (a card with Save appears). ' +
+      'Use it for "I took 6k from Jagadesh, return in one month", "lent 2000 to Ravi", "Ravi borrowed 500 from me". ' +
+      'NOT for normal spending (use add_expense). It is NOT saved until the user confirms.',
+    parameters: {
+      type: 'object',
+      properties: {
+        person: { type: 'string', description: "The other person's name" },
+        direction: {
+          type: 'string',
+          enum: ['borrowed', 'lent'],
+          description:
+            'borrowed = the USER took money (must give back) · lent = the USER gave money (they owe the user)',
+        },
+        amount: {
+          type: 'number',
+          description: 'Positive amount in rupees, e.g. 6000',
+        },
+        date: {
+          type: 'string',
+          description: 'When, YYYY-MM-DD (omit = today)',
+        },
+        due_date: {
+          type: 'string',
+          description:
+            'Return-by day, YYYY-MM-DD ("in one month" → today + 1 month). Omit if not said.',
+        },
+        note: {
+          type: 'string',
+          description: 'Short note, e.g. "for bike repair"',
+        },
+      },
+      required: ['person', 'direction', 'amount'],
+    },
+  },
 ];
 
 /** Marking done needs to FIND the task first → only with notes ON (together with list_tasks). */
@@ -416,7 +516,8 @@ export const isActionTool = (name: string): name is ActionKind =>
   name === 'create_task' ||
   name === 'create_note' ||
   name === 'complete_task' ||
-  name === 'add_expense';
+  name === 'add_expense' ||
+  name === 'add_debt';
 
 /**
  * The AI's call → a validated PROPOSAL (nothing saved). Returns what to tell the AI too.
@@ -430,6 +531,54 @@ export async function proposeAction(
 ): Promise<{ action?: ChatAction; result: unknown }> {
   const { notes } = deps;
   const a = call.args;
+  if (call.name === 'add_debt') {
+    const person = str(a.person, 60);
+    const amount =
+      typeof a.amount === 'number' && Number.isFinite(a.amount)
+        ? roundMoney(Math.abs(a.amount))
+        : 0;
+    if (!person)
+      return { result: { error: 'Who is it with? Ask for the name.' } };
+    if (amount <= 0 || amount > 1_000_000_000)
+      return { result: { error: 'Give a positive amount.' } };
+    const debtDirection = a.direction === 'lent' ? 'lent' : 'borrowed';
+    const day = str(a.date, 10);
+    const date = DAY.test(day)
+      ? new Date(`${day}T12:00:00${TZ_OFFSET}`)
+      : new Date();
+    const due = str(a.due_date, 10);
+    let dueAt = DAY.test(due)
+      ? new Date(`${due}T09:00:00${TZ_OFFSET}`)
+      : undefined; // 9 AM that day
+    if (dueAt && isNaN(dueAt.getTime())) dueAt = undefined;
+    const note = str(a.note, 300);
+    return {
+      action: {
+        id,
+        kind: 'add_debt',
+        title:
+          note ||
+          (debtDirection === 'borrowed'
+            ? `Borrowed from ${person}`
+            : `Lent to ${person}`),
+        person,
+        debtDirection,
+        amount,
+        date: isNaN(date.getTime()) ? new Date() : date,
+        dueAt,
+        status: 'pending',
+      },
+      result: {
+        status: 'waiting_for_user_to_confirm',
+        shown_to_user: {
+          person,
+          direction: debtDirection,
+          amount,
+          return_by: dueAt ? when(dueAt) : 'no date',
+        },
+      },
+    };
+  }
   if (call.name === 'add_expense') {
     const amount =
       typeof a.amount === 'number' && Number.isFinite(a.amount)
@@ -578,6 +727,21 @@ export async function runAction(
   action: ChatAction,
 ): Promise<string> {
   const { notes } = deps;
+  if (action.kind === 'add_debt') {
+    const d = await deps.debts.create(userId, {
+      direction: action.debtDirection ?? 'borrowed',
+      person: { name: action.person ?? 'Someone' },
+      amount: action.amount ?? 0,
+      date: (action.date ? new Date(action.date) : new Date()).toISOString(),
+      dueAt: action.dueAt ? new Date(action.dueAt).toISOString() : null,
+      note:
+        action.title.startsWith('Borrowed from') ||
+        action.title.startsWith('Lent to')
+          ? ''
+          : action.title,
+    });
+    return String(d._id);
+  }
   if (action.kind === 'add_expense') {
     const e = await deps.expenses.create(
       userId,

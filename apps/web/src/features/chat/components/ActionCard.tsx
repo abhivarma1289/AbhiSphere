@@ -4,6 +4,7 @@ import NoteAddOutlinedIcon from "@mui/icons-material/NoteAddOutlined";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
+import HandshakeOutlinedIcon from "@mui/icons-material/HandshakeOutlined";
 import { money } from "../../expenses/types";
 import type { ChatAction } from "../api";
 import { remindSummary } from "../../notes/todoUtils";
@@ -13,6 +14,7 @@ const KIND = {
   create_note: { label: "New note", icon: NoteAddOutlinedIcon },
   complete_task: { label: "Mark as done", icon: TaskAltIcon },
   add_expense: { label: "Log expense", icon: PaymentsOutlinedIcon },
+  add_debt: { label: "Lend & borrow", icon: HandshakeOutlinedIcon },
 } as const;
 
 const due = (iso: string) =>
@@ -53,7 +55,14 @@ export default function ActionCard({ action, onDecide, onOpen }: Props) {
           <Typography variant="caption" color="text.secondary">
             {label}
           </Typography>
-          {action.kind === "add_expense" ? (
+          {action.kind === "add_debt" ? (
+            <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+              {action.debtDirection === "lent" ? `${action.person} owes you ` : `You borrowed from ${action.person} `}
+              <Box component="span" sx={{ color: action.debtDirection === "lent" ? "success.main" : "error.main" }}>
+                {money(action.amount ?? 0)}
+              </Box>
+            </Typography>
+          ) : action.kind === "add_expense" ? (
             <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
               <Box component="span" sx={{ color: action.expenseType === "credit" ? "success.main" : "error.main" }}>
                 {action.expenseType === "credit" ? "+" : "−"}
@@ -63,6 +72,14 @@ export default function ActionCard({ action, onDecide, onOpen }: Props) {
             </Typography>
           ) : (
             <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{action.title}</Typography>
+          )}
+          {action.kind === "add_debt" && (
+            <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+              <Chip
+                size="small"
+                label={action.dueAt ? `${action.debtDirection === "lent" ? "Get back" : "Give back"} by ${due(action.dueAt)}` : "No return date"}
+              />
+            </Stack>
           )}
           {action.kind === "add_expense" && (
             <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>

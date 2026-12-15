@@ -830,7 +830,11 @@ export default function ChatPage() {
                             key={a.id}
                             action={a}
                             onDecide={(d) => void decide(a.id, d)}
-                            onOpen={(noteId) => navigate(a.kind === "add_expense" ? "/dashboard/expenses" : `/dashboard/notes/${noteId}`)}
+                            onOpen={(noteId) =>
+                              navigate(
+                                a.kind === "add_expense" ? "/dashboard/expenses" : a.kind === "add_debt" ? "/dashboard/expenses/debts" : `/dashboard/notes/${noteId}`,
+                              )
+                            }
                           />
                         ))}
                       {/* nothing in my notes → one tap to ask the normal AI the same question */}
