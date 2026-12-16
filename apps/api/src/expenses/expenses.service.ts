@@ -15,6 +15,7 @@ import {
   TrendQueryDto,
 } from './dto/list-expenses-query.dto';
 import { TRANSFER, cleanCategory, roundMoney, ruleKey } from './categories';
+import { anchorRegex, hasAll, queryWords } from '../common/text-search';
 
 export interface ExpenseSummary {
   credit: number; // money in
@@ -263,6 +264,39 @@ export class ExpensesService {
       { upsert: true },
     );
     return this.settings(userId);
+  }
+
+  /** 🔎 "ravi kirana", "electricity", "HDFC" → matching entries, newest first (merchant · note · category · bank) */
+  async search(
+    userId: string,
+    q: string,
+    limit = 20,
+    range: ExpenseRangeQueryDto = {},
+  ) {
+    const words = queryWords(q);
+    if (!words.length) return [];
+    const re = anchorRegex(words);
+    const candidates = await this.model
+      .find({
+        ...this.where(userId, range),
+        $or: [
+          { merchant: re },
+          { note: re },
+          { category: re },
+          { account: re },
+        ],
+      })
+      .sort({ date: -1 })
+      .limit(300)
+      .lean();
+    return candidates
+      .filter((e) =>
+        hasAll(
+          [e.merchant, e.note, e.category, e.account].filter(Boolean).join(' '),
+          words,
+        ),
+      )
+      .slice(0, limit);
   }
 
   async findOne(userId: string, id: string) {

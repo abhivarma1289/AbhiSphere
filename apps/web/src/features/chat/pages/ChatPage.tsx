@@ -416,7 +416,9 @@ export default function ChatPage() {
     const voice = params.get("voice");
     const dictate = params.get("dictate");
     const notes = params.get("notes");
-    if (!voice && !dictate && !notes) return;
+    const chatId = params.get("c"); // 🔎 from Search: open that chat
+    const ask = params.get("q"); // 🔎 from Search: "Ask the AI" with the words already typed
+    if (!voice && !dictate && !notes && !chatId && !ask) return;
     setParams({}, { replace: true });
     if (notes) {
       setUseNotes(true);
@@ -426,6 +428,8 @@ export default function ChatPage() {
         /* fine */
       }
     }
+    if (chatId && /^[a-f0-9]{24}$/.test(chatId)) void openConversation(chatId);
+    if (ask) setInput(ask.slice(0, 2000));
     if (voice) startVoiceMode();
     else if (dictate && dictation.supported) dictation.start();
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps

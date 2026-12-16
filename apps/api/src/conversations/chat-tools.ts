@@ -2,6 +2,7 @@ import type { ToolCall, ToolDefinition } from '../ai/providers/chat-provider';
 import type { NotesService } from '../notes/notes.service';
 import type { ExpensesService } from '../expenses/expenses.service';
 import type { DebtsService } from '../debts/debts.service';
+import type { ConversationsService } from './conversations.service';
 import {
   CREDIT_CATEGORIES,
   DEBIT_CATEGORIES,
@@ -35,6 +36,7 @@ export interface ToolDeps {
   notes: NotesService;
   expenses: ExpensesService;
   debts: DebtsService;
+  chats: Pick<ConversationsService, 'search'>;
 }
 
 /** Dates the AI sends are the user's local days (India for now — same as todayLine()). */
@@ -114,6 +116,47 @@ export const CHAT_TOOLS: ToolDefinition[] = [
       },
     },
   },
+  {
+    name: 'search_expenses',
+    description:
+      'Finds SPECIFIC entries in the expense tracker by words in the merchant, note, category or bank — ' +
+      'e.g. "when did I last pay Ravi Kirana?", "how much was my Netflix bill?", "all Swiggy orders in November". ' +
+      'For totals over a period use expense_summary instead.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Words to look for, e.g. "ravi kirana", "netflix"',
+        },
+        from: {
+          type: 'string',
+          description: 'Optional first day (YYYY-MM-DD)',
+        },
+        to: {
+          type: 'string',
+          description: 'Optional last day, inclusive (YYYY-MM-DD)',
+        },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'search_chats',
+    description:
+      'Searches the user\'s EARLIER chats with you for words — use it for "what did we talk about…", ' +
+      '"what did you tell me about …", "find the chat where …". Returns chat titles, dates and matching snippets.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Words to look for, e.g. "goa trip"',
+        },
+      },
+      required: ['query'],
+    },
+  },
 ];
 
 /** A task the AI got back — also shown as a tappable source in the chat. */
@@ -146,6 +189,7 @@ export async function runChatTool(
   deps: ToolDeps,
   userId: string, // 🔒 from the verified token — never from the AI
   call: ToolCall,
+  currentChat?: string, // the chat we're in isn't an "earlier chat"
 ): Promise<ToolRun> {
   try {
     if (call.name === 'list_tasks')
@@ -154,6 +198,29 @@ export async function runChatTool(
       return await expenseSummary(deps.expenses, userId, call.args);
     if (call.name === 'list_debts')
       return await listDebts(deps.debts, userId, call.args);
+    if (call.name === 'search_expenses')
+      return await searchExpenses(deps.expenses, userId, call.args);
+    if (call.name === 'search_chats') {
+      const q = str(call.args.query, 120);
+      if (!q)
+        return {
+          result: { error: 'Give some words to search for.' },
+          sources: [],
+        };
+      const hits = await deps.chats.search(userId, q, 8, currentChat);
+      return {
+        result: {
+          found: hits.length,
+          chats: hits.map((h) => ({
+            title: h.title,
+            last_active: when(new Date(h.updatedAt)),
+            said_by: h.role === 'user' ? 'the user' : 'you (the assistant)',
+            snippet: h.snippet,
+          })),
+        },
+        sources: [],
+      };
+    }
     return { result: { error: `Unknown tool: ${call.name}` }, sources: [] };
   } catch {
     return {
@@ -287,6 +354,48 @@ async function expenseSummary(
       entries_total: list.total,
     },
     sources: [], // expenses aren't notes → nothing to cite as [n]
+  };
+}
+
+async function searchExpenses(
+  expenses: ExpensesService,
+  userId: string,
+  args: Record<string, unknown>,
+): Promise<ToolRun> {
+  const q = str(args.query, 120);
+  if (!q)
+    return { result: { error: 'Give some words to search for.' }, sources: [] };
+  const from =
+    typeof args.from === 'string' && DAY.test(args.from) ? args.from : '';
+  const to = typeof args.to === 'string' && DAY.test(args.to) ? args.to : '';
+  const rows = await expenses.search(userId, q, 25, {
+    ...(from ? { from: dayStart(from).toISOString() } : {}),
+    ...(to
+      ? { to: new Date(dayStart(to).getTime() + 86_400_000).toISOString() }
+      : {}),
+  });
+  return {
+    result: {
+      currency: 'INR',
+      found: rows.length,
+      entries: rows.map((e) => ({
+        date: e.noTime
+          ? new Date(e.date).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              timeZone: 'Asia/Kolkata',
+            })
+          : when(new Date(e.date)),
+        type: e.type === 'credit' ? 'received' : 'spent',
+        amount: e.amount,
+        merchant: e.merchant ?? '',
+        category: e.category,
+        bank: e.account ?? '',
+        note: e.note.slice(0, 120),
+      })),
+    },
+    sources: [],
   };
 }
 

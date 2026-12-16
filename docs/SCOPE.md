@@ -42,7 +42,7 @@
 | N2 | **Installable app (PWA)** ✅ manifest + icons (full install after deploy; service worker in Wave 5) | Home-screen icon, full-screen, required for push notifications |
 | N3 | **Home landing animation** ✅ | Greeting → Ask bar → cards, staggered, < 1s, first load only |
 | N4 | **Merge Tasks into Notes ("Vault")** ✅ 2026-12-10 | One list with filters (Notes · Tasks · Voice · Documents) · any note can get a due time ⏰ + ✓ · "Today" view on Home |
-| N5 | **App-wide AI context** | One index for notes, documents, tasks/reminders, chats (later expenses, meetings) → "what's pending this week?" |
+| N5 | **App-wide AI context** ✅ (2026-12-16) one search box (🔍) over notes/tasks/docs/voice + expenses + lend & borrow + chats · AI tools search_expenses + search_chats | One index for notes, documents, tasks/reminders, chats (later expenses, meetings) → "what's pending this week?" |
 | N6 | **Reminders that reach you** | A: push notifications (free) → B: WhatsApp/SMS (small cost) → C: **AI phone call** to your verified number (paid per minute; consent + Indian telecom rules) |
 | N7 | **Voice sound effects** ✅ | Soft generated chimes for listening / thinking, on/off in Profile |
 | N8 | **Documents vault** (shared 2026-12-10) | Store certificates, ID cards, personal documents and their photos/scans · folders/categories (Identity, Education, Medical, Finance, Vehicle…) · expiry date → reminder · view/download/share · 🔒 **encrypted at rest**, behind **App Lock**, and **never sent to AI by default** (no OCR/embedding unless you switch it on per document) |

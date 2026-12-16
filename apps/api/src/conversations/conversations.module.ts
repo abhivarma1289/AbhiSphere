@@ -23,5 +23,6 @@ import {
   ],
   controllers: [ConversationsController],
   providers: [ConversationsService],
+  exports: [ConversationsService], // 🔎 app-wide search (N5)
 })
 export class ConversationsModule {}

@@ -21,6 +21,7 @@ import {
 } from "@mui/material";
 import type { SvgIconComponent } from "@mui/icons-material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ViewSidebarOutlinedIcon from "@mui/icons-material/ViewSidebarOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import HomeIcon from "@mui/icons-material/Home";
@@ -73,6 +74,7 @@ const FULL_WIDTH = ["/dashboard/chat"];
 
 function titleFor(path: string): string {
   if (path === PROFILE) return "Profile";
+  if (path === "/dashboard/search") return "Search";
   return PAGES.find((p) => p.to === path)?.label ?? APP_NAME;
 }
 
@@ -313,6 +315,14 @@ export default function DashboardLayout() {
                   <BrandWordmark size={21} />
                 </Box>
               )}
+              {/* 🔎 search everything (N5) */}
+              {section !== "/dashboard/search" && (
+                <Tooltip title="Search everything">
+                  <IconButton onClick={() => navigate("/dashboard/search")} aria-label="search">
+                    <SearchRoundedIcon />
+                  </IconButton>
+                </Tooltip>
+              )}
               {header.actions}
             </>
           ) : (
@@ -320,6 +330,14 @@ export default function DashboardLayout() {
               <Typography variant="subtitle1" fontWeight={600} color="text.secondary" noWrap sx={{ flex: 1, pl: 1 }}>
                 {titleFor(section)}
               </Typography>
+              {/* 🔎 search everything (N5) */}
+              {section !== "/dashboard/search" && (
+                <Tooltip title="Search everything">
+                  <IconButton onClick={() => navigate("/dashboard/search")} aria-label="search">
+                    <SearchRoundedIcon />
+                  </IconButton>
+                </Tooltip>
+              )}
               {header.actions}
               <Tooltip title="Profile & settings">
                 <IconButton component={RouterLink}

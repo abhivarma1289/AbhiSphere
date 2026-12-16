@@ -17,6 +17,7 @@ import {
 import { ExpensesService } from '../expenses/expenses.service';
 import { roundMoney } from '../expenses/categories';
 import { nextDebtRemind } from '../reminders/next-remind';
+import { anchorRegex, hasAll, queryWords } from '../common/text-search';
 
 /** a debt as the app sees it: + how much is paid back and what's left */
 type Lean = Debt & { _id: unknown; createdAt?: Date; updatedAt?: Date };
@@ -71,6 +72,22 @@ export class DebtsService {
       .limit(500)
       .lean();
     return items.map(withBalance);
+  }
+
+  /** 🔎 by person or note — open and settled */
+  async search(userId: string, q: string, limit = 20) {
+    const words = queryWords(q);
+    if (!words.length) return [];
+    const re = anchorRegex(words);
+    const items = await this.model
+      .find({ userId, $or: [{ 'person.name': re }, { note: re }] })
+      .sort({ settledAt: 1, date: -1 })
+      .limit(200)
+      .lean();
+    return items
+      .filter((d) => hasAll(`${d.person.name} ${d.note}`, words))
+      .slice(0, limit)
+      .map(withBalance);
   }
 
   /** 📊 I owe · owed to me · per person (net) — open debts only */
