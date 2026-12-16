@@ -42,6 +42,7 @@ import { APP_NAME } from "../config/brand";
 import { alpha } from "@mui/material/styles";
 import BrandWordmark from "../components/BrandWordmark";
 import { backfillSearch } from "../features/notes/api";
+import AppLockGate from "../features/applock/AppLockGate";
 
 const SIDEBAR_WIDTH = 232;
 const SIDEBAR_COLLAPSED = 80;
@@ -265,6 +266,8 @@ export default function DashboardLayout() {
       }}
     >
       <AmbientBackground />
+      {/* 🔒 App Lock: covers everything until you unlock (Wave 7) */}
+      {getAuth().currentUser && <AppLockGate uid={getAuth().currentUser!.uid} />}
 
       {/* ── top bar (frosted glass, the glow shows through) ── */}
       <AppBar
