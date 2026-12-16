@@ -130,6 +130,14 @@ export class ExpensesController {
     return this.expenses.update(req.user.uid, id, dto);
   }
 
+  /** 🗑️ delete ALL my expenses — the app asks you to type DELETE first */
+  @Delete('all')
+  removeAll(@Req() req: AuthedRequest, @Query('confirm') confirm?: string) {
+    if (confirm !== 'DELETE')
+      throw new BadRequestException('Type DELETE to confirm.');
+    return this.expenses.removeAll(req.user.uid);
+  }
+
   @Delete(':id')
   remove(
     @Req() req: AuthedRequest,

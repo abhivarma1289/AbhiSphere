@@ -333,6 +333,12 @@ export class ExpensesService {
     return doc;
   }
 
+  /** 🗑️ "Start fresh": every expense of mine (lend & borrow, notes, learned categories stay) */
+  async removeAll(userId: string) {
+    const res = await this.model.deleteMany({ userId });
+    return { deleted: res.deletedCount };
+  }
+
   async remove(userId: string, id: string) {
     const res = await this.model.deleteOne({ _id: id, userId });
     if (!res.deletedCount) throw new NotFoundException('Expense not found');

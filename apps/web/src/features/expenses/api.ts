@@ -117,3 +117,8 @@ export function importTransactions(
 ): Promise<{ imported: number }> {
   return authFetch("/expenses/import", { method: "POST", body: JSON.stringify({ items, account: account || undefined }) });
 }
+
+/** 🗑️ start fresh: delete ALL my expenses (lend & borrow, notes and learned categories stay) */
+export function deleteAllExpenses(): Promise<{ deleted: number }> {
+  return authFetch("/expenses/all?confirm=DELETE", { method: "DELETE" });
+}

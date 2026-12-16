@@ -14,6 +14,8 @@ export interface ParsedAlert {
   date: Date; // exact time when we know it
   noTime: boolean;
   category: string;
+  /** the payment line itself, long numbers hidden — shown as the entry's description */
+  description: string;
 }
 
 const BANKS: [RegExp, string][] = [
@@ -96,7 +98,11 @@ const money = (s: string) =>
 /** "UPI/RAVI KIRANA STORE/" · "swiggy@icici" → "Ravi Kirana Store" · "Swiggy" */
 function tidyName(raw: string): string {
   let s = raw.trim();
-  if (/^[\w.-]+@[\w.-]+$/.test(s)) s = s.split('@')[0]; // a bare UPI id → its name part
+  if (/^[\w.-]+@[\w.-]+$/.test(s)) {
+    s = s.split('@')[0].replace(/[._-]+/g, ' '); // a bare UPI id → its name part ("ravi.kumar@ybl" → "ravi kumar")
+    const digits = (s.match(/\d/g) ?? []).length;
+    if (digits > 3 || digits > s.length / 3) return ''; // "paytmqr2810050501…" / a phone number → no name
+  }
   s = s
     .replace(/\S+@\S+/g, '')
     .replace(/\b(upi|vpa|imps|neft|rtgs|pos|ref(no)?|info)\b[:/-]*/gi, '')
@@ -146,6 +152,19 @@ function dateInText(text: string): { date: Date; hasTime: boolean } | null {
   }
   const date = new Date(Date.UTC(y, m, d, hh, mm) - IST_MS);
   return isNaN(date.getTime()) ? null : { date, hasTime: !!t };
+}
+
+/** "Dear Customer, Rs.349.00 has been debited from account 1760 to VPA x@y RAVI on 15-12-26." → a tidy line, long numbers hidden */
+function describe(core: string): string {
+  return core
+    .replace(
+      /^(dear (customer|sir|madam|user)[^,]*,?|greetings[^.]*\.?|we wish to inform you that)\s*/i,
+      '',
+    )
+    .replace(/\b(\d{4,})(\d{4})\b/g, '••$2') // 50100123456789 → ••6789 (refs, accounts)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
 }
 
 export function categoryFor(
@@ -223,26 +242,31 @@ export function parseAlert(input: {
   // who
   const who =
     /\binfo:?\s*([A-Z0-9][\w &.'*-]{2,40}?)(?=\s*\.|,|\s+avl|$)/i.exec(
-      text,
+      core,
     )?.[1] ?? // ICICI cards: "Info: AMAZON PAY INDIA."
-    /\bto\s+vpa\s+\S+@\S+\s+([A-Z][A-Z0-9 &.'-]{2,40}?)(?=\s+on\b|\.|\s+ref|$)/i.exec(
-      text,
+    /\bto\s+vpa\s+\S+@\S+\s+(?!on\b)([A-Z][A-Z0-9 &.'-]{2,40}?)(?=\s+on\b|\.|\s+ref|$)/i.exec(
+      core,
     )?.[1] ??
     /\bat\s+(?!\d{1,2}:\d{2})([A-Z0-9][\w &.'*-]{2,40}?)(?=\s+on\b|\s+via\b|\.|,|$)/i.exec(
-      text,
+      core,
     )?.[1] ??
     /;\s*([A-Z][\w &.'-]{2,40}?)\s+credited/i.exec(core)?.[1] ??
     /\btrf to\s+([\w &.'-]{2,40}?)(?=\s+ref|\s+on\b|\.|$)/i.exec(core)?.[1] ??
     /upi\/(?:p2[ma]\/)?\d+\/([\w &.'-]{2,40}?)(?=\s+(?:not|on|ref|avl)\b|[/.?]|$)/i.exec(
-      text,
+      core,
     )?.[1] ??
-    /\bto\s+(\S+@\S+?)(?=\s|\.|$)/i.exec(core)?.[1] ??
+    /\bto\s+(?:vpa\s+)?(\S+@[\w.-]*\w)/i.exec(core)?.[1] ??
     /\b(?:by|from)\s+(?:neft|imps|rtgs|upi)?[-\s]*([A-Z][\w &.'-]{2,40}?)(?=\s+on\b|\s+ref|\.|,|$)/i.exec(
-      text,
+      core,
     )?.[1] ??
     /\bto\s+([A-Z][\w &.'-]{2,40}?)(?=\s+on\b|\s+ref|\.|$)/i.exec(core)?.[1] ??
     '';
-  const merchant = tidyName(who);
+  // a name after the UPI id? "to VPA x@y NAME on" — else the readable part of the UPI id
+  const merchant =
+    tidyName(who) ||
+    tidyName(
+      /\b(?:to|from|by)\s+(?:vpa\s+)?(\S+@[\w.-]+)/i.exec(core)?.[1] ?? '',
+    );
 
   // which account / card
   const last4 =
@@ -280,5 +304,6 @@ export function parseAlert(input: {
     date,
     noTime,
     category: categoryFor(merchant, type, core),
+    description: describe(core),
   };
 }

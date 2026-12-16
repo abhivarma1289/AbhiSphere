@@ -141,6 +141,31 @@ describe('parseAlert', () => {
     });
   });
 
+  it('UPI id only (no name) → the readable part becomes the name; QR codes / phone numbers stay unnamed', () => {
+    expect(
+      p(
+        'Rs.150.00 has been debited from account **1760 to VPA ravi.kumar@okaxis on 15-12-26. Your UPI transaction reference number is 633512345690.',
+      ),
+    ).toMatchObject({
+      merchant: 'Ravi Kumar',
+    });
+    expect(
+      p(
+        'Rs.80.00 has been debited from account **1760 to VPA paytmqr281005050101ab@paytm on 15-12-26.',
+      )!.merchant,
+    ).toBe('');
+  });
+
+  it('gives a tidy description with long numbers hidden', () => {
+    const r = p(
+      'Dear Customer, Rs.349.00 has been debited from account 50100123451760 to VPA swiggy@icici SWIGGY on 15-12-26. Your UPI transaction reference number is 633512345671.',
+    );
+    expect(r!.description).toMatch(
+      /^Rs\.349\.00 has been debited from account ••1760 to VPA swiggy@icici SWIGGY/,
+    );
+    expect(r!.description).not.toContain('633512345671');
+  });
+
   it('refund credit', () => {
     expect(
       p(

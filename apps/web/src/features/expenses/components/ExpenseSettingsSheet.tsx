@@ -3,23 +3,28 @@ import { Box, Button, Chip, Drawer, IconButton, Stack, TextField, ToggleButton, 
 import CloseIcon from "@mui/icons-material/Close";
 import { useBackButton } from "../../../lib/useBackButton";
 import type { CustomCategory, ExpenseSettings } from "../types";
+import { deleteAllExpenses } from "../api";
 
 type Props = {
   open: boolean;
   onClose: () => void;
   settings: ExpenseSettings;
   onSave: (patch: Partial<ExpenseSettings>) => Promise<void>;
+  /** after "Delete all expenses" */
+  onDeletedAll?: (count: number) => void;
 };
 
 const EMOJIS = ["🏷️", "🐶", "🏋️", "💄", "🎮", "☕", "🍺", "🚗", "🏍️", "👶", "🎓", "💇", "🧹", "📦", "🙏", "💰", "📈", "🎁"];
 
 /** ⚙️ My own categories (with an emoji) and my banks / cards. */
-export default function ExpenseSettingsSheet({ open, onClose, settings, onSave }: Props) {
+export default function ExpenseSettingsSheet({ open, onClose, settings, onSave, onDeletedAll }: Props) {
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("🏷️");
   const [type, setType] = useState<CustomCategory["type"]>("debit");
   const [account, setAccount] = useState("");
   const [busy, setBusy] = useState(false);
+  const [wipe, setWipe] = useState(""); // type DELETE to delete everything
+  const [wipeOpen, setWipeOpen] = useState(false);
   useBackButton(open, onClose);
 
   async function run(patch: Partial<ExpenseSettings>) {
@@ -135,6 +140,44 @@ export default function ExpenseSettingsSheet({ open, onClose, settings, onSave }
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
           Removing a bank or category here doesn't change entries that already use it.
         </Typography>
+
+        {/* 🗑️ start fresh */}
+        <Box sx={{ mt: 3.5, p: 1.5, borderRadius: 3, border: 1, borderColor: "error.main" }}>
+          <Typography sx={{ fontWeight: 600, color: "error.main" }}>Start fresh</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Deletes ALL your expenses (typed, imported, synced). Lend & borrow, notes and learned categories stay. Auto-sync can bring your bank alerts back.
+          </Typography>
+          {!wipeOpen ? (
+            <Button color="error" onClick={() => setWipeOpen(true)} sx={{ mt: 1, textTransform: "none" }}>
+              Delete all expenses…
+            </Button>
+          ) : (
+            <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+              <TextField size="small" fullWidth placeholder="Type DELETE" value={wipe} onChange={(e) => setWipe(e.target.value)} />
+              <Button
+                color="error"
+                variant="contained"
+                disableElevation
+                disabled={wipe !== "DELETE" || busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const r = await deleteAllExpenses();
+                    setWipe("");
+                    setWipeOpen(false);
+                    onDeletedAll?.(r.deleted);
+                    onClose();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                sx={{ textTransform: "none", whiteSpace: "nowrap" }}
+              >
+                Delete all
+              </Button>
+            </Stack>
+          )}
+        </Box>
 
         <Stack direction="row" justifyContent="flex-end" sx={{ mt: 2 }}>
           <IconButton onClick={onClose} aria-label="close">

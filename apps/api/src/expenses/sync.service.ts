@@ -12,7 +12,8 @@ import { parseAlert } from './alert-parser';
 import { ruleKey } from './categories';
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-const SAME_SPEND_MS = 15 * 60_000; // you typed it in yourself a few minutes ago → same spend, not a new one
+const SAME_SPEND_MS = 15 * 60_000;
+const IST_MS = 330 * 60_000; // India day boundaries // you typed it in yourself a few minutes ago → same spend, not a new one
 
 /**
  * 🔄 Auto-sync (N14 steps 2 + 3): bank alerts from Gmail (an Apps Script in YOUR Gmail) or SMS
@@ -112,21 +113,38 @@ export class SyncService {
         continue;
       }
       // typed in by hand a few minutes ago? then it's the same spend
+      // already there? typed in a few minutes ago, OR imported from a statement that day (statements have no time)
+      const dayStart = new Date(
+        Math.floor((tx.date.getTime() + IST_MS) / 86_400_000) * 86_400_000 -
+          IST_MS,
+      );
       const near = await this.expenses.exists({
         userId,
         amount: tx.amount,
         type: tx.type,
-        date: {
-          $gte: new Date(tx.date.getTime() - SAME_SPEND_MS),
-          $lte: new Date(tx.date.getTime() + SAME_SPEND_MS),
-        },
+        $or: [
+          {
+            date: {
+              $gte: new Date(tx.date.getTime() - SAME_SPEND_MS),
+              $lte: new Date(tx.date.getTime() + SAME_SPEND_MS),
+            },
+          },
+          {
+            source: 'import',
+            date: {
+              $gte: dayStart,
+              $lt: new Date(dayStart.getTime() + 86_400_000),
+            },
+          },
+        ],
       });
       if (near) {
         duplicates++;
         if (skipped.length < 20)
           skipped.push({
             subject: label(m),
-            reason: 'already in Expenses (same amount within 15 min)',
+            reason:
+              'already in Expenses (same amount within 15 min, or from a statement that day)',
           });
         continue;
       }
@@ -143,7 +161,7 @@ export class SyncService {
           category: learned?.category ?? tx.category,
           merchant: tx.merchant || undefined,
           account: tx.account,
-          note: '',
+          note: tx.description, // the payment line (long numbers hidden) — who / where / ref
           date: tx.date,
           noTime: tx.noTime,
           currency: 'INR',

@@ -666,7 +666,16 @@ export default function ExpensesPage() {
         accounts={settings.accounts}
         onManage={() => setSettingsOpen(true)}
       />
-      <ExpenseSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} onSave={save} />
+      <ExpenseSettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onSave={save}
+        onDeletedAll={(n) => {
+          setToast(`Deleted ${n} expenses — starting fresh`);
+          void load();
+        }}
+      />
     </Box>
   );
 }
