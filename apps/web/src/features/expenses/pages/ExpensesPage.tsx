@@ -463,6 +463,20 @@ export default function ExpensesPage() {
         <ChevronRightRoundedIcon color="action" />
       </ButtonBase>
 
+      {/* 🔄 auto-sync from bank alerts */}
+      <ButtonBase
+        onClick={() => navigate("/dashboard/expenses/sync")}
+        sx={{ ...card, display: "flex", width: "100%", justifyContent: "space-between", textAlign: "left" }}
+      >
+        <Box>
+          <Typography variant="subtitle2">🔄 Auto-sync from bank alerts</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Gmail or SMS → added automatically, with the exact time
+          </Typography>
+        </Box>
+        <ChevronRightRoundedIcon color="action" />
+      </ButtonBase>
+
       {/* 📈 month by month — tap a month to open it */}
       {trend.length > 0 && (
         <Box sx={card}>

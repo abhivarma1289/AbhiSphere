@@ -12,6 +12,8 @@ import {
 } from './schemas/expense.schema';
 import { AiModule } from '../ai/ai.module';
 import { StatementImportService } from './statement-import.service';
+import { SyncService } from './sync.service';
+import { SyncController } from './sync.controller';
 
 @Module({
   imports: [
@@ -22,8 +24,8 @@ import { StatementImportService } from './statement-import.service';
     ]),
     AiModule, // statement reading
   ],
-  controllers: [ExpensesController],
-  providers: [ExpensesService, StatementImportService],
+  controllers: [ExpensesController, SyncController],
+  providers: [ExpensesService, StatementImportService, SyncService],
   exports: [ExpensesService], // the chat AI uses it (spending questions, "spent 250 on lunch")
 })
 export class ExpensesModule {}

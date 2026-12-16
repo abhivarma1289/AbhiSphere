@@ -15,6 +15,7 @@ import MeetingsPage from "./features/meetings/pages/MeetingsPage";
 import ExpensesPage from "./features/expenses/pages/ExpensesPage";
 import ImportStatementPage from "./features/expenses/pages/ImportStatementPage";
 import DebtsPage from "./features/debts/pages/DebtsPage";
+import SyncPage from "./features/expenses/pages/SyncPage";
 import AiAssistantPage from "./features/ai/pages/AiAssistantPage";
 import ProfilePage from "./features/profile/ProfilePage";
 import ChatPage from "./features/chat/pages/ChatPage";
@@ -61,6 +62,7 @@ const router = createBrowserRouter([
           { path: "/dashboard/expenses", element: <ExpensesPage /> },
           { path: "/dashboard/expenses/import", element: <ImportStatementPage /> },
           { path: "/dashboard/expenses/debts", element: <DebtsPage /> },
+          { path: "/dashboard/expenses/sync", element: <SyncPage /> },
           { path: "/dashboard/chat", element: <ChatPage /> },
           { path: "/dashboard/ai", element: <AiAssistantPage /> },
           { path: "/dashboard/profile", element: <ProfilePage /> },

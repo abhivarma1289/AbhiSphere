@@ -38,10 +38,13 @@ export class Expense {
 
   @Prop({
     type: String,
-    enum: ['manual', 'chat', 'import'],
+    enum: ['manual', 'chat', 'import', 'sync'],
     default: 'manual',
   })
-  source: 'manual' | 'chat' | 'import'; // typed in · AI chat · bank statement
+  source: 'manual' | 'chat' | 'import' | 'sync'; // typed in · AI chat · bank statement · Gmail/SMS alert
+
+  @Prop()
+  sourceRef?: string; // sync: a fingerprint of the alert (the same alert is never added twice)
 
   @Prop({ required: true, type: Date })
   date: Date; // when it happened
@@ -54,6 +57,10 @@ export const ExpenseSchema = SchemaFactory.createForClass(Expense);
 
 // "my expenses this month, newest first" + month totals
 ExpenseSchema.index({ userId: 1, date: -1 });
+ExpenseSchema.index(
+  { userId: 1, sourceRef: 1 },
+  { unique: true, partialFilterExpression: { sourceRef: { $exists: true } } },
+);
 
 /**
  * 🧠 "Ravi Kirana is Groceries" — learned from YOUR corrections, applied to the next statement.
@@ -99,6 +106,20 @@ export class ExpenseSettings {
 
   @Prop({ type: [String], default: [] })
   accounts: string[];
+
+  /** 🔄 Gmail / SMS auto-sync: the personal sync key — only its SHA-256 fingerprint is stored */
+  @Prop()
+  syncKeyHash?: string;
+
+  @Prop({ type: Date })
+  lastSyncAt?: Date;
+
+  @Prop()
+  lastSyncAdded?: number;
 }
 export const ExpenseSettingsSchema =
   SchemaFactory.createForClass(ExpenseSettings);
+ExpenseSettingsSchema.index(
+  { syncKeyHash: 1 },
+  { unique: true, partialFilterExpression: { syncKeyHash: { $exists: true } } },
+);
