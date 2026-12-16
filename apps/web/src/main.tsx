@@ -3,8 +3,14 @@ import ReactDOM from "react-dom/client";
 import App from "./App.tsx";
 import { CacheProvider } from "@emotion/react";
 import createEmotionCache from "./emotionCache";
+import "./config/firebase"; // start Firebase BEFORE anything calls getAuth() (was hidden in a debug import)
 import "./global.css"; // optional plain CSS file for small tweaks
 import { AppThemeProvider } from "./theme/ThemeProvider";
+import { initMotion } from "./lib/motion";
+import { registerServiceWorker } from "./features/notifications/push";
+
+initMotion(); // <html data-motion="full|reduced"> — one switch for every animation
+registerServiceWorker(); // 🔔 reminder notifications (Wave 5)
 
 const cache = createEmotionCache();
 
@@ -17,18 +23,3 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </CacheProvider>
   </React.StrictMode>
 );
-import { getIdToken } from "./utils/auth";
-
-// @ts-expect-error debug helper
-window.getToken = async () => await getIdToken();
-
-// @ts-expect-error debug helper
-window.pingHealth = async () => {
-  const t = await getIdToken();
-  if (!t) return "Not logged in";
-  const r = await fetch("http://localhost:8080/health", {
-    headers: { Authorization: `Bearer ${t}` },
-  });
-  return { status: r.status, body: await r.json() };
-};
-

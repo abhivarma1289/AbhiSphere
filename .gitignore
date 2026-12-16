@@ -1,6 +1,21 @@
 node_modules
-.env
-.env.*
 dist
 .build
-.vscode
+
+# Secrets — but keep the templates
+.env
+.env.*
+!.env.example
+
+# Editor: ignore personal settings, share project tasks
+.vscode/*
+!.vscode/tasks.json
+
+# Playground test files (scans/photos may be personal)
+apps/api/playground/samples/
+
+# macOS
+.DS_Store
+
+# Firebase CLI cache
+.firebase/

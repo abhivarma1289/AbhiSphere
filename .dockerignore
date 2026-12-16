@@ -1,0 +1,11 @@
+# keep the build small and NEVER send secrets into the image
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+.git
+apps/web
+docs
+scripts
+**/playground
+**/*.md
