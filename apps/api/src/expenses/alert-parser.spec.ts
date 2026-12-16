@@ -113,6 +113,34 @@ describe('parseAlert', () => {
     });
   });
 
+  it('real HDFC email with a footer about OTP + offers is still read', () => {
+    const r = p(
+      'You have done a UPI txn. Check details! . Dear Customer, Rs.349.00 has been debited from account **1234 to VPA swiggy@icici SWIGGY on 15-12-26. Your UPI transaction reference number is 633512345671. If you did not authorize this transaction, please report it immediately by calling 18002586161. Warm Regards, HDFC Bank. Never share your OTP, PIN or password with anyone. Explore exciting offers on HDFC Bank Credit Cards — apply now!',
+      'HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>',
+    );
+    expect(r).toMatchObject({
+      amount: 349,
+      type: 'debit',
+      merchant: 'Swiggy',
+      account: 'HDFC ••1234',
+      category: 'Food',
+    });
+  });
+
+  it('Kotak email "debited for Rs … towards UPI … to x@y" from the new .bank.in address', () => {
+    const r = p(
+      'Transaction alert for your Kotak Bank account . Dear Customer, We wish to inform you that your account xx4321 is debited for Rs. 512.00 on 15-Dec-2026 towards UPI transaction to zomato@hdfc. UPI Ref: 633512345676. Never share OTP/PIN with anyone. Kotak Mahindra Bank',
+      'BankAlerts@kotak.bank.in',
+    );
+    expect(r).toMatchObject({
+      amount: 512,
+      type: 'debit',
+      merchant: 'Zomato',
+      account: 'Kotak ••4321',
+      category: 'Food',
+    });
+  });
+
   it('refund credit', () => {
     expect(
       p(

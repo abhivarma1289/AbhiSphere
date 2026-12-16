@@ -177,18 +177,31 @@ export function parseAlert(input: {
 }): ParsedAlert | null {
   const text = input.text.replace(/\s+/g, ' ').trim();
   if (!text) return null;
+  // 🎯 the payment sentence: emails end with "never share your OTP", "great offers…" — judge ONLY the
+  // part around the first money word, never the footer
+  const at = text.search(
+    /\b(debited|credited|spent|sent|paid|withdrawn|withdrawal|purchase|received|deposited|refund(ed)?|reversed|(used|using) .{0,60}\bfor\b|txn of|transaction of)\b/i,
+  );
+  if (at === -1) return null;
+  // the sentence with the money word + the next one (reference no. / date) — the footer stays out
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z"(])/);
+  let pos = 0;
+  let k = 0;
+  while (k < sentences.length - 1 && pos + sentences[k].length < at)
+    pos += sentences[k++].length + 1;
+  const core = sentences.slice(k, k + 2).join(' ');
   // ❌ not a real transaction
   if (
-    /\b(otp|one[- ]time password|verification code|will be debited|is due|due date|declined|failed|unsuccessful|request(ed)? money|collect request|cashback (of|up ?to)|offer|apply now|pre-?approved|eligible)\b/i.test(
-      text,
+    /\b(otp|one[- ]time password|verification code|will be debited|is due|due date|declined|failed|unsuccessful|request(ed)? money|collect request|cashback (of|up ?to)|apply now|pre-?approved|eligible)\b/i.test(
+      core,
     )
   )
     return null;
 
-  const debitAt = text.search(
+  const debitAt = core.search(
     /\b(debited|debit(ed)? for|spent|sent|paid|withdrawn|withdrawal|purchase|(used|using) .{0,60}\bfor\b|txn of|transaction of)\b/i,
   );
-  const creditAt = text.search(
+  const creditAt = core.search(
     /\b(credited|received|deposited|refund(ed)?|reversed|added to)\b/i,
   );
   if (debitAt === -1 && creditAt === -1) return null;
@@ -199,7 +212,7 @@ export function parseAlert(input: {
 
   // amount: "Rs.1,240.50" / "INR 85,000.00" / "₹349" — or SBI's "debited by 640.0"
   const amt =
-    /(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i.exec(text) ??
+    /(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i.exec(core) ??
     /\b(?:debited|credited)\s+(?:by|for|with)\s+([\d,]+(?:\.\d{1,2})?)/i.exec(
       text,
     );
@@ -218,16 +231,16 @@ export function parseAlert(input: {
     /\bat\s+(?!\d{1,2}:\d{2})([A-Z0-9][\w &.'*-]{2,40}?)(?=\s+on\b|\s+via\b|\.|,|$)/i.exec(
       text,
     )?.[1] ??
-    /;\s*([A-Z][\w &.'-]{2,40}?)\s+credited/i.exec(text)?.[1] ??
-    /\btrf to\s+([\w &.'-]{2,40}?)(?=\s+ref|\s+on\b|\.|$)/i.exec(text)?.[1] ??
+    /;\s*([A-Z][\w &.'-]{2,40}?)\s+credited/i.exec(core)?.[1] ??
+    /\btrf to\s+([\w &.'-]{2,40}?)(?=\s+ref|\s+on\b|\.|$)/i.exec(core)?.[1] ??
     /upi\/(?:p2[ma]\/)?\d+\/([\w &.'-]{2,40}?)(?=\s+(?:not|on|ref|avl)\b|[/.?]|$)/i.exec(
       text,
     )?.[1] ??
-    /\bto\s+(\S+@\S+?)(?=\s|\.|$)/i.exec(text)?.[1] ??
+    /\bto\s+(\S+@\S+?)(?=\s|\.|$)/i.exec(core)?.[1] ??
     /\b(?:by|from)\s+(?:neft|imps|rtgs|upi)?[-\s]*([A-Z][\w &.'-]{2,40}?)(?=\s+on\b|\s+ref|\.|,|$)/i.exec(
       text,
     )?.[1] ??
-    /\bto\s+([A-Z][\w &.'-]{2,40}?)(?=\s+on\b|\s+ref|\.|$)/i.exec(text)?.[1] ??
+    /\bto\s+([A-Z][\w &.'-]{2,40}?)(?=\s+on\b|\s+ref|\.|$)/i.exec(core)?.[1] ??
     '';
   const merchant = tidyName(who);
 
@@ -248,7 +261,7 @@ export function parseAlert(input: {
 
   // when: the alert arrives within seconds → its arrival time is the exact time,
   // unless the text names a clearly different day (a delayed alert)
-  const said = dateInText(text);
+  const said = dateInText(core);
   let date = input.receivedAt;
   let noTime = false;
   if (
@@ -266,6 +279,6 @@ export function parseAlert(input: {
     account,
     date,
     noTime,
-    category: categoryFor(merchant, type, text),
+    category: categoryFor(merchant, type, core),
   };
 }

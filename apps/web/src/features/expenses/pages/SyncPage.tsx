@@ -154,7 +154,7 @@ export default function SyncPage() {
         <Step n={4}>
           Google asks for permission. Because it's <b>your own</b> script it says "Google hasn't verified this app" → <b>Advanced</b> → <b>Go to … (unsafe)</b> → <b>Allow</b>.
         </Step>
-        <Step n={5}>Done — the last 7 days of bank alerts come in now, then every 15 minutes.</Step>
+        <Step n={5}>Done — the last 30 days of bank alerts come in now, then every 15 minutes.</Step>
       </Box>
 
       {/* 📱 SMS */}

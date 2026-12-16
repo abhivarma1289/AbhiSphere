@@ -25,13 +25,18 @@ export function gmailScript(key: string): string {
 // Only emails FROM the bank addresses below are read. Nothing else leaves your Gmail.
 const SYNC_KEY = '${key}';
 const API = '${API_URL}/sync/alerts';
-const BANKS = ['hdfcbank.net', 'hdfcbank.com', 'icicibank.com', 'sbi.co.in', 'axisbank.com', 'kotak.com',
-  'yesbank.in', 'idfcfirstbank.com', 'indusind.com', 'pnb.co.in', 'bankofbaroda.com', 'canarabank.com',
-  'federalbank.co.in', 'aubank.in', 'aexp.com', 'americanexpress.com', 'getonecard.app'];
+// banks moved to new ".bank.in" addresses (RBI rule) — both old and new are listed, plus the bank names
+const BANKS = ['hdfcbank.bank.in', 'kotak.bank.in', 'icicibank.bank.in', 'icici.bank.in', 'sbi.bank.in',
+  'axisbank.bank.in', 'axis.bank.in', 'yesbank.bank.in', 'idfcfirst.bank.in', 'indusind.bank.in', 'pnb.bank.in',
+  'bankofbaroda.bank.in', 'canarabank.bank.in', 'federalbank.bank.in', 'au.bank.in',
+  'hdfcbank.net', 'hdfcbank.com', 'icicibank.com', 'sbi.co.in', 'axisbank.com', 'kotak.com', 'yesbank.in',
+  'idfcfirstbank.com', 'indusind.com', 'pnb.co.in', 'bankofbaroda.com', 'canarabank.com', 'federalbank.co.in',
+  'aubank.in', 'aexp.com', 'americanexpress.com', 'getonecard.app',
+  'hdfcbank', 'kotak', 'icicibank', 'axisbank', 'sbi'];
 
 function syncBankAlerts() {
   const props = PropertiesService.getUserProperties();
-  const since = Number(props.getProperty('last') || Date.now() - 7 * 86400000); // first run: last 7 days
+  const since = Number(props.getProperty('last') || Date.now() - 30 * 86400000); // first run: last 30 days
   const query = '(' + BANKS.map(function (b) { return 'from:' + b; }).join(' OR ') + ') after:' + Math.floor((since - 3600000) / 1000);
   const messages = [];
   GmailApp.search(query, 0, 100).forEach(function (t) {
@@ -54,11 +59,11 @@ function syncBankAlerts() {
   props.setProperty('last', String(Date.now()));
 }
 
-// ▶ Run this ONCE: re-checks the last 7 days now, then runs by itself every 15 minutes.
+// ▶ Run this ONCE: re-checks the last 30 days now, then runs by itself every 15 minutes.
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncBankAlerts').timeBased().everyMinutes(15).create();
-  PropertiesService.getUserProperties().deleteProperty('last'); // fresh start: look back 7 days
+  PropertiesService.getUserProperties().deleteProperty('last'); // fresh start: look back 30 days
   console.log('⏰ Auto-sync is on — every 15 minutes.');
   syncBankAlerts();
 }
