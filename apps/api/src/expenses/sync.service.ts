@@ -101,7 +101,13 @@ export class SyncService {
               text,
             )
               ? 'not a transaction (OTP / offer / reminder / declined)'
-              : 'no spent/received amount found — send this format to the developer',
+              : /\b(debited|credited|spent|sent|paid|withdrawn)\b/i.test(
+                    text,
+                  ) &&
+                  /(rs\.?|inr|₹)\s*[\d,]+/i.test(text) &&
+                  !/statement/i.test(text)
+                ? 'looks like a payment but could not be read — send this format to the developer'
+                : 'no payment in this email (statement / notice / ad)',
           });
         continue;
       }
