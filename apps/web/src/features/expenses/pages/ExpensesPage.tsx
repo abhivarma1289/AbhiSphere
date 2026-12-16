@@ -300,7 +300,7 @@ export default function ExpensesPage() {
           {e.merchant || e.note || e.category}
         </Typography>
         <Typography variant="caption" color="text.secondary" noWrap component="div">
-          {[showDay && dayLabel(new Date(e.date)), e.category, e.merchant && e.note, !e.noTime && timeOf(e.date), account === undefined && e.account]
+          {[e.source === "sync" && "🔄 synced", showDay && dayLabel(new Date(e.date)), e.category, e.merchant && e.note, !e.noTime && timeOf(e.date), account === undefined && e.account]
             .filter(Boolean)
             .join(" · ")}
         </Typography>

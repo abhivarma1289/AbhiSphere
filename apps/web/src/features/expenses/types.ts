@@ -15,7 +15,7 @@ export interface Expense {
   date: string;
   /** true = only the day is known (statement without times) → don't show a time */
   noTime?: boolean;
-  source?: "manual" | "chat" | "import";
+  source?: "manual" | "chat" | "import" | "sync";
   createdAt: string;
   updatedAt: string;
 }
