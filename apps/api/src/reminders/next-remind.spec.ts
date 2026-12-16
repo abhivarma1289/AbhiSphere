@@ -1,4 +1,8 @@
-import { nextDebtRemind, nextTaskRemind } from './next-remind';
+import {
+  nextDebtRemind,
+  nextExpiryRemind,
+  nextTaskRemind,
+} from './next-remind';
 
 const at = (s: string) => new Date(`2026-12-20T${s}:00+05:30`);
 const due = at('18:00');
@@ -109,5 +113,21 @@ describe('nextDebtRemind', () => {
     expect(
       nextDebtRemind(d, new Date('2026-12-28T00:00:00+05:30')),
     ).toBeUndefined();
+  });
+});
+
+describe('nextExpiryRemind', () => {
+  it('30 → 7 → 1 day before → on the day → done', () => {
+    const exp = new Date('2027-03-31T09:00:00+05:30');
+    expect(
+      nextExpiryRemind(exp, new Date('2027-01-01T00:00:00+05:30')),
+    ).toEqual(new Date('2027-03-01T09:00:00+05:30'));
+    expect(
+      nextExpiryRemind(exp, new Date('2027-03-01T09:00:00+05:30')),
+    ).toEqual(new Date('2027-03-24T09:00:00+05:30'));
+    expect(
+      nextExpiryRemind(exp, new Date('2027-03-30T10:00:00+05:30')),
+    ).toEqual(exp);
+    expect(nextExpiryRemind(exp, exp)).toBeUndefined();
   });
 });

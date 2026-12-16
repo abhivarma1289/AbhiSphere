@@ -33,6 +33,7 @@ import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import LockPersonOutlinedIcon from "@mui/icons-material/LockPersonOutlined";
 import { useEffect, useRef, useState } from "react";
 import { getAuth } from "firebase/auth";
 import { HeaderContext, type HeaderConfig } from "./header";
@@ -65,6 +66,7 @@ const PAGES: Page[] = [
   { to: "/dashboard/chat", label: "AI Chat", icon: ForumOutlinedIcon, activeIcon: ForumIcon, tab: true },
   { to: "/dashboard/expenses", label: "Expenses", icon: ReceiptLongOutlinedIcon, activeIcon: ReceiptLongIcon, tab: true },
   { to: "/dashboard/ai", label: "AI Tools", icon: AutoAwesomeOutlinedIcon },
+  { to: "/dashboard/vault", label: "Vault", icon: LockPersonOutlinedIcon },
   { to: "/dashboard/meetings", label: "Meetings", icon: EventNoteOutlinedIcon },
 ];
 

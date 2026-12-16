@@ -12,7 +12,12 @@ import { NotesService } from '../notes/notes.service';
 import { Debt } from '../debts/schemas/debt.schema';
 import { DebtsService } from '../debts/debts.service';
 import { PushService } from './push.service';
-import { nextDebtRemind, nextTaskRemind } from './next-remind';
+import {
+  nextDebtRemind,
+  nextExpiryRemind,
+  nextTaskRemind,
+} from './next-remind';
+import { VaultDocument } from '../vault/schemas/vault-document.schema';
 import { signAction, verifyAction } from './action-token';
 
 const STALE_MS = 30 * 60_000; // a reminder missed by > 30 min (server was down) is skipped, not sent late
@@ -45,6 +50,8 @@ export class RemindersService implements OnModuleInit {
     config: ConfigService,
     @InjectModel(Note.name) private readonly notes: Model<Note>,
     @InjectModel(Debt.name) private readonly debts: Model<Debt>,
+    @InjectModel(VaultDocument.name)
+    private readonly vault: Model<VaultDocument>,
     private readonly notesService: NotesService,
     private readonly debtsService: DebtsService,
     private readonly push: PushService,
@@ -110,15 +117,16 @@ export class RemindersService implements OnModuleInit {
   }
 
   async tick(now = new Date()) {
-    const [tasks, loans] = await Promise.all([
+    const [tasks, loans, docs] = await Promise.all([
       this.tickTasks(now),
       this.tickDebts(now),
+      this.tickVault(now),
     ]);
-    if (tasks.sent || loans.sent || tasks.skipped || loans.skipped)
+    if (tasks.sent || loans.sent || docs.sent || tasks.skipped || loans.skipped)
       this.logger.log(
-        `tick: tasks ${JSON.stringify(tasks)} · loans ${JSON.stringify(loans)}`,
+        `tick: tasks ${JSON.stringify(tasks)} · loans ${JSON.stringify(loans)} · documents ${JSON.stringify(docs)}`,
       ); // counts only
-    return { tasks, loans };
+    return { tasks, loans, docs };
   }
 
   private async tickTasks(now: Date) {
@@ -237,6 +245,44 @@ export class RemindersService implements OnModuleInit {
             )
           : undefined,
         snoozeLabel: 'Remind tomorrow',
+      });
+    }
+    return { due: due.length, sent, skipped };
+  }
+
+  /** 🗂️ vault documents: "Passport expires in 30 days" (title only — never the number or the file) */
+  private async tickVault(now: Date) {
+    const due = await this.vault
+      .find({ nextRemindAt: { $lte: now } })
+      .select('userId title expiresAt nextRemindAt')
+      .limit(BATCH)
+      .lean();
+    let sent = 0;
+    let skipped = 0;
+    for (const d of due) {
+      const at = d.nextRemindAt!;
+      const next = d.expiresAt ? nextExpiryRemind(d.expiresAt, now) : undefined;
+      const claimed = await this.vault.updateOne(
+        { _id: d._id, nextRemindAt: at },
+        next
+          ? { $set: { nextRemindAt: next } }
+          : { $unset: { nextRemindAt: 1 } },
+      );
+      if (!claimed.modifiedCount) continue;
+      if (now.getTime() - at.getTime() > STALE_MS) {
+        skipped++;
+        continue;
+      }
+      const days = d.expiresAt
+        ? Math.round((d.expiresAt.getTime() - now.getTime()) / 86_400_000)
+        : 0;
+      sent += await this.push.sendToUser(d.userId, {
+        title: `🗂️ ${d.title} ${days <= 0 ? 'expires today' : `expires in ${days} day${days === 1 ? '' : 's'}`}`,
+        body: d.expiresAt
+          ? `Expiry: ${istTime(d.expiresAt)} — time to renew`
+          : 'Check your document',
+        url: `/dashboard/vault/${String(d._id)}`,
+        tag: `vault-${String(d._id)}`,
       });
     }
     return { due: due.length, sent, skipped };

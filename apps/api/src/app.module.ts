@@ -11,6 +11,7 @@ import { ExpensesModule } from './expenses/expenses.module';
 import { DebtsModule } from './debts/debts.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { SearchModule } from './search/search.module';
+import { VaultModule } from './vault/vault.module';
 import { ConversationsModule } from './conversations/conversations.module';
 import { createValidationPipe } from './common/validation';
 import { AiModule } from './ai/ai.module';
@@ -32,6 +33,7 @@ import { UserThrottlerGuard } from './common/user-throttler.guard';
     DebtsModule,
     RemindersModule,
     SearchModule,
+    VaultModule,
     ConversationsModule,
   ],
   controllers: [AppController],

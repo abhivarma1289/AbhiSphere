@@ -22,6 +22,7 @@ import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
+import LockPersonOutlinedIcon from "@mui/icons-material/LockPersonOutlined";
 import TranslateOutlinedIcon from "@mui/icons-material/TranslateOutlined";
 import { listNotes, updateNote, uploadDocument } from "../notes/api";
 import TodoCheck from "../notes/components/TodoCheck";
@@ -45,6 +46,7 @@ const MORE = [
   { to: "/dashboard/ai", label: "AI Tools", hint: "Summarize, translate, rewrite", icon: TranslateOutlinedIcon },
   { to: "/dashboard/meetings", label: "Meetings", hint: "Coming soon", icon: EventNoteOutlinedIcon },
   { to: "/dashboard/expenses", label: "Expenses", hint: "Spent · received · saved", icon: ReceiptLongOutlinedIcon },
+  { to: "/dashboard/vault", label: "Vault", hint: "ID cards, certificates — encrypted", icon: LockPersonOutlinedIcon },
 ];
 
 function timeAgo(iso: string): string {

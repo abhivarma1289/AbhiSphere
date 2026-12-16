@@ -18,6 +18,10 @@ if gcloud secrets describe vapid-private-key --project "$PROJECT" >/dev/null 2>&
   EXTRA_ENV=";VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY};VAPID_SUBJECT=https://abhisphere-1289.web.app"
   EXTRA_SECRETS=",VAPID_PRIVATE_KEY=vapid-private-key:latest,CRON_SECRET=cron-secret:latest"
 fi
+# 🗂️ Wave 7 vault — only once ./scripts/setup-vault.sh has created the master key
+if gcloud secrets describe vault-master-key --project "$PROJECT" >/dev/null 2>&1; then
+  EXTRA_SECRETS="${EXTRA_SECRETS},VAULT_MASTER_KEY=vault-master-key:latest"
+fi
 
 gcloud run deploy "$SERVICE" \
   --project "$PROJECT" \

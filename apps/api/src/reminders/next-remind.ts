@@ -100,3 +100,17 @@ export function nextDebtRemind(
   const next = candidates.filter((t) => t > t0).sort((a, b) => a - b)[0];
   return next === undefined ? undefined : new Date(next);
 }
+
+/** 🗂️ A vault document's next expiry reminder: 30, 7 and 1 day before, and on the day (same time of day as expiresAt). */
+export function nextExpiryRemind(
+  expiresAt: Date,
+  after: Date,
+): Date | undefined {
+  const t0 = after.getTime();
+  const day = 24 * 60 * MIN;
+  const next = [-30, -7, -1, 0]
+    .map((d) => expiresAt.getTime() + d * day)
+    .filter((t) => t > t0)
+    .sort((a, b) => a - b)[0];
+  return next === undefined ? undefined : new Date(next);
+}
