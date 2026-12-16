@@ -41,20 +41,25 @@ function syncBankAlerts() {
         body: m.getPlainBody().slice(0, 4000), date: m.getDate().toISOString() });
     });
   });
+  console.log('AuraOrbit: found ' + messages.length + ' bank email(s)');
   for (let i = 0; i < messages.length; i += 100) {
     const res = UrlFetchApp.fetch(API, { method: 'post', contentType: 'application/json',
       headers: { 'X-Sync-Key': SYNC_KEY }, muteHttpExceptions: true,
       payload: JSON.stringify({ source: 'gmail', messages: messages.slice(i, i + 100) }) });
-    if (res.getResponseCode() >= 300) { console.log('AuraOrbit sync failed: ' + res.getContentText()); return; }
-    console.log('AuraOrbit: ' + res.getContentText());
+    if (res.getResponseCode() >= 300) { console.log('❌ AuraOrbit sync failed: ' + res.getContentText()); return; }
+    const r = JSON.parse(res.getContentText());
+    console.log('✅ added ' + r.added + ' · already there ' + r.duplicates + ' · skipped ' + r.ignored);
+    (r.skipped || []).forEach(function (s) { console.log('   skipped: "' + s.subject + '" → ' + s.reason); });
   }
   props.setProperty('last', String(Date.now()));
 }
 
-// ▶ Run this ONCE: it checks every 15 minutes from now on (and does a first sync right away).
+// ▶ Run this ONCE: re-checks the last 7 days now, then runs by itself every 15 minutes.
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('syncBankAlerts').timeBased().everyMinutes(15).create();
+  PropertiesService.getUserProperties().deleteProperty('last'); // fresh start: look back 7 days
+  console.log('⏰ Auto-sync is on — every 15 minutes.');
   syncBankAlerts();
 }
 `;

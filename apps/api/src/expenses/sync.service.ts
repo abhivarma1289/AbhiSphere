@@ -73,6 +73,13 @@ export class SyncService {
     let added = 0;
     let duplicates = 0;
     let ignored = 0;
+    // 🔍 shown in YOUR script's log so you can see why an email didn't become an expense (long numbers hidden)
+    const skipped: { subject: string; reason: string }[] = [];
+    const label = (m: { subject?: string; body: string }) =>
+      (m.subject || m.body)
+        .replace(/\s+/g, ' ')
+        .replace(/\d{5,}/g, '•••')
+        .slice(0, 90);
 
     for (const m of dto.messages) {
       const receivedAt = m.date ? new Date(m.date) : new Date();
@@ -87,6 +94,15 @@ export class SyncService {
       const tx = parseAlert({ text, from: m.from, receivedAt });
       if (!tx) {
         ignored++; // OTP, offer, reminder… — nothing kept
+        if (skipped.length < 20)
+          skipped.push({
+            subject: label(m),
+            reason: /\b(otp|offer|due|declined|failed|cashback|apply)\b/i.test(
+              text,
+            )
+              ? 'not a transaction (OTP / offer / reminder / declined)'
+              : 'no spent/received amount found — send this format to the developer',
+          });
         continue;
       }
       // typed in by hand a few minutes ago? then it's the same spend
@@ -101,6 +117,11 @@ export class SyncService {
       });
       if (near) {
         duplicates++;
+        if (skipped.length < 20)
+          skipped.push({
+            subject: label(m),
+            reason: 'already in Expenses (same amount within 15 min)',
+          });
         continue;
       }
       // 🧠 your own category for this shop wins
@@ -138,6 +159,12 @@ export class SyncService {
     this.logger.log(
       `sync (${source}): ${dto.messages.length} in · ${added} added · ${duplicates} dup · ${ignored} ignored`,
     ); // counts only
-    return { received: dto.messages.length, added, duplicates, ignored };
+    return {
+      received: dto.messages.length,
+      added,
+      duplicates,
+      ignored,
+      skipped,
+    };
   }
 }
