@@ -70,12 +70,32 @@ export default function CallPage() {
   const [answered, setAnswered] = useState(false);
   const [error, setError] = useState("");
   const name = prefs.assistantName?.trim() || "Aura";
-  useRingtone(valid && !answered);
+  // 📵 a call you already answered / declined never rings again (e.g. after pressing Back)
+  const doneKey = `aura.call.done.${kind}.${id}`;
+  const [done] = useState(() => {
+    try {
+      return sessionStorage.getItem(doneKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const markDone = () => {
+    try {
+      sessionStorage.setItem(doneKey, "1");
+    } catch {
+      /* fine */
+    }
+  };
+  useEffect(() => {
+    if (done && valid && kind) navigate(WHERE[kind](id), { replace: true });
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+  useRingtone(valid && !answered && !done);
 
   const leave = useRef(false);
   async function hangUp() {
     if (leave.current) return;
     leave.current = true;
+    markDone();
     await live.stop();
     navigate(valid && kind ? WHERE[kind](id) : "/dashboard", { replace: true });
   }
@@ -83,6 +103,7 @@ export default function CallPage() {
   async function answer() {
     if (!valid || !kind) return;
     setAnswered(true);
+    markDone();
     try {
       await live.start(true, undefined, { kind, id });
     } catch (e) {
@@ -92,6 +113,7 @@ export default function CallPage() {
   }
 
   if (!valid) return <Alert severity="error">This reminder call link isn't valid.</Alert>;
+  if (done && !answered) return null; // already handled → on the way to the item
 
   if (answered && live.active)
     return (

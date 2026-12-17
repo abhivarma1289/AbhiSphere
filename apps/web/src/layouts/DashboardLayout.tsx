@@ -34,7 +34,7 @@ import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import LockPersonOutlinedIcon from "@mui/icons-material/LockPersonOutlined";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getAuth } from "firebase/auth";
 import { HeaderContext, type HeaderConfig } from "./header";
 import AmbientBackground from "../theme/ambient";
@@ -45,6 +45,7 @@ import BrandWordmark from "../components/BrandWordmark";
 import { backfillSearch } from "../features/notes/api";
 import AppLockGate from "../features/applock/AppLockGate";
 import WakeWord from "../features/voice/wake/WakeWord";
+import GlobalVoice from "../features/voice/live/GlobalVoice";
 
 const SIDEBAR_WIDTH = 232;
 const SIDEBAR_COLLAPSED = 80;
@@ -184,6 +185,21 @@ export default function DashboardLayout() {
   const swipe = useRef<{ x: number; y: number; t: number; dx: number; locked: boolean | null } | null>(null);
   const [peek, setPeek] = useState<{ to: string; side: "left" | "right" } | null>(null);
   const tabIndex = TAB_ORDER.indexOf(pathname);
+  const swipeTimer = useRef<number | undefined>(undefined); // spring-back / finish timers (cancelled by a new touch)
+  const sliding = useRef(false); // a finished swipe is sliding home → ignore touches for that moment
+  const swipeNav = useRef(false); // the next route change came from a swipe → swap in the same frame
+  const [instant, setInstant] = useState(false); // no fade-in for a tab you swiped to (the peek already showed it)
+
+  // 🧩 the swiped-to tab is now rendered → put the page back + drop the peek in the SAME frame (no flash)
+  useLayoutEffect(() => {
+    if (!swipeNav.current) return;
+    swipeNav.current = false;
+    paint(0, false);
+    setPeek(null);
+    sliding.current = false;
+    const t = window.setTimeout(() => setInstant(false), 900);
+    return () => window.clearTimeout(t);
+  }, [pathname]);
 
   /** move the page + the peeking tab together (straight on the elements — no re-render per finger move) */
   function paint(dx: number, animate: boolean) {
@@ -202,7 +218,8 @@ export default function DashboardLayout() {
   function onTouchStart(e: React.TouchEvent) {
     const touch = e.touches[0];
     swipe.current = null;
-    if (!isMobile || !isTab || tabIndex === -1 || e.touches.length > 1) return;
+    if (!isMobile || !isTab || tabIndex === -1 || e.touches.length > 1 || sliding.current) return;
+    window.clearTimeout(swipeTimer.current); // a pending "spring back done" must not remove the peek mid-swipe
     // screen edges belong to Android's own Back gesture
     if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return;
     // typing, sliders, and sideways-scrolling rows (filter chips…) keep their own swipes
@@ -244,15 +261,18 @@ export default function DashboardLayout() {
     const next = TAB_ORDER[tabIndex + (s.dx < 0 ? 1 : -1)];
     if (next && (Math.abs(s.dx) > w * 0.33 || fast)) {
       navigator.vibrate?.(8);
+      sliding.current = true;
       paint(s.dx < 0 ? -w : w, true); // finish the slide…
-      window.setTimeout(() => {
-        navigate(next, { viewTransition: false }); // …the peek is already where the new tab goes
-        paint(0, false);
-        setPeek(null);
+      swipeTimer.current = window.setTimeout(() => {
+        // …the peek now covers the screen; switch tabs — the layout effect swaps page + peek in one frame
+        swipeNav.current = true;
+        setInstant(true);
+        navigate(next, { viewTransition: false });
+        window.setTimeout(() => (sliding.current = false), 600); // safety: never stay stuck
       }, 260);
     } else {
       paint(0, true); // spring back
-      window.setTimeout(() => setPeek(null), 300);
+      swipeTimer.current = window.setTimeout(() => setPeek(null), 300);
     }
   }
 
@@ -271,6 +291,8 @@ export default function DashboardLayout() {
       <AmbientBackground />
       {/* 🔒 App Lock: covers everything until you unlock (Wave 7) */}
       {getAuth().currentUser && <AppLockGate uid={getAuth().currentUser!.uid} />}
+      {/* ✨ Siri-style live voice over any screen ("Hey Aura") */}
+      <GlobalVoice />
 
       {/* ── top bar (frosted glass, the glow shows through) ── */}
       <AppBar
@@ -488,7 +510,7 @@ export default function DashboardLayout() {
               sx={{
                 // browsers WITH View Transitions cross-fade the whole page (index.css);
                 // older browsers get this gentle fade-and-settle instead
-                animation: SUPPORTS_VIEW_TRANSITIONS ? "none" : "pageIn .8s cubic-bezier(.22,1,.36,1) backwards",
+                animation: SUPPORTS_VIEW_TRANSITIONS || instant ? "none" : "pageIn .8s cubic-bezier(.22,1,.36,1) backwards",
                 "@keyframes pageIn": {
                   from: { opacity: 0, transform: "translateY(14px)" },
                   to: { opacity: 1, transform: "none" },
@@ -507,6 +529,7 @@ export default function DashboardLayout() {
                   to: { opacity: 1, transform: "none" },
                 },
                 "html[data-motion='reduced'] &": { animation: "none", "& > * > *": { animation: "none" } },
+                ...(instant ? { "& > * > *": { animation: "none" } } : {}), // swiped here → already "seen" in the peek
                 height: FULL_WIDTH.includes(section) ? "100%" : undefined,
               }}
             >

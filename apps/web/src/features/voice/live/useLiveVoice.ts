@@ -186,7 +186,7 @@ export function useLiveVoice() {
                 text:
                   said ||
                   (call
-                    ? "[The user answered your reminder call. Start now: greet them and tell the reminder.]"
+                    ? `[The user just answered your reminder call. Greet them by first name and tell them this reminder in one or two short sentences, exactly as it is — don't invent anything: ${pass.call?.text ?? pass.call?.title ?? "their reminder"}. Then ask: done, snooze, or anything else?]`
                     : "[The user just said your name to start talking, like saying 'Hey Siri'. Reply ONLY with a short, warm greeting using their first name, for example 'Hey Abhi, how can I help?' — then wait for them to speak.]"),
               },
             ],

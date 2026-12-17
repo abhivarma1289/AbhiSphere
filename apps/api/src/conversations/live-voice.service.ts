@@ -221,7 +221,10 @@ export class LiveVoiceService {
       model: LIVE_MODEL,
       conversationId: String(conversation._id),
       expiresAt: expireTime,
-      call: call ? { kind: call.kind, id: call.id, title: call.title } : null,
+      // (the user's own reminder — the app hands it to the AI as the first thing to say)
+      call: call
+        ? { kind: call.kind, id: call.id, title: call.title, text: call.text }
+        : null,
     };
   }
 

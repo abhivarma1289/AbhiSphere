@@ -33,6 +33,7 @@ export interface SpeechRecognition extends EventTarget {
   lang: string; // e.g. 'en-IN', 'te-IN', 'hi-IN'
   continuous: boolean; // keep listening after a pause?
   interimResults: boolean; // send guesses while you're still speaking?
+  maxAlternatives?: number; // how many guesses per phrase (best first)
   start(): void;
   stop(): void; // stop and deliver the final result
   abort(): void; // stop and throw away what's pending

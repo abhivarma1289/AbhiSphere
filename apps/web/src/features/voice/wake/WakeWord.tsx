@@ -10,6 +10,7 @@ import { isAppLocked, onAppLockState } from "../../applock/lock";
 import { useSpeechLang } from "../speech-langs";
 import { wakeMatch } from "./wakeMatch";
 import { playChime } from "../sounds";
+import { launchLiveVoice } from "../live/voice-launcher";
 
 /**
  * 👂 "Hey Aura" (or your own name for it) — while AuraOrbit is OPEN on screen.
@@ -70,7 +71,7 @@ export default function WakeWord() {
       }
       setRunning(false);
       playChime("start"); // "I heard you"
-      navigate("/dashboard/chat?voice=1&wake=1");
+      launchLiveVoice(); // ✨ opens over the current screen (no page change)
     };
 
     const begin = () => {
@@ -80,6 +81,7 @@ export default function WakeWord() {
       r.lang = lang;
       r.continuous = true;
       r.interimResults = true;
+      r.maxAlternatives = 5; // 🎯 from further away "Aura" is often the 2nd or 3rd guess — check them all
       // 🔒 on the phone itself where Chrome can (newer Chrome) — nothing leaves the device
       if (local && "processLocally" in r) (r as unknown as { processLocally: boolean }).processLocally = true;
       r.onresult = (e) => {
@@ -87,7 +89,8 @@ export default function WakeWord() {
           const res = e.results[i];
           setHeardNow(res[0].transcript.slice(-80));
           setProblem("");
-          const m = wakeMatch(res[0].transcript, nameRef.current);
+          let m: ReturnType<typeof wakeMatch> = null;
+          for (let a = 0; a < res.length && !m; a++) m = wakeMatch(res[a].transcript, nameRef.current);
           if (!m) continue;
           window.clearTimeout(fireTimer);
           return fire();
