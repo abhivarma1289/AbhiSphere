@@ -137,7 +137,8 @@ export default function VaultDocPage() {
   if (error) return <Alert severity="error">{error}</Alert>;
   if (!doc) return <CircularProgress sx={{ display: "block", mx: "auto", mt: 6 }} />;
   const c = expiryChip(doc.expiresAt);
-  const masked = doc.number ? doc.number.replace(/.(?=.{4})/g, "•") : "";
+  // long numbers keep the last 4 (like a bank card); short ones are hidden completely
+  const masked = !doc.number ? "" : doc.number.length > 6 ? doc.number.replace(/.(?=.{4})/g, "•") : "•".repeat(Math.max(doc.number.length, 4));
 
   return (
     <Box sx={{ maxWidth: 720, mx: "auto", pb: 6 }}>
