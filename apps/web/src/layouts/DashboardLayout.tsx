@@ -202,7 +202,7 @@ export default function DashboardLayout() {
     paint(0, false);
     setPeek(null);
     sliding.current = false;
-  }, [pathname]);
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps -- only on route changes
 
   /** move the page + the peeking tab together (straight on the elements — no re-render per finger move) */
   function paint(dx: number, animate: boolean) {
