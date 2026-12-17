@@ -39,6 +39,22 @@ export function saveLock(uid: string, cfg: LockConfig | null) {
   window.dispatchEvent(new Event(LOCK_EVENT));
 }
 
+// ── 🔒 is the lock screen showing right now? (the wake word stays quiet while it is) ──
+let lockedNow = false;
+const lockSubs = new Set<() => void>();
+export const isAppLocked = () => lockedNow;
+export function setAppLocked(v: boolean) {
+  if (lockedNow === v) return;
+  lockedNow = v;
+  lockSubs.forEach((f) => f());
+}
+export function onAppLockState(f: () => void) {
+  lockSubs.add(f);
+  return () => {
+    lockSubs.delete(f);
+  };
+}
+
 // ── 🔄 a page refresh isn't "leaving the app" ──
 // While unlocked we note "still here" in THIS tab only (sessionStorage — gone when the tab closes).
 // After a refresh: seen recently → stay unlocked; away longer than "lock after" → locked.

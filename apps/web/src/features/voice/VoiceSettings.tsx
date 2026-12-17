@@ -169,6 +169,19 @@ export default function VoiceSettings({ lang }: { lang: string }) {
         />
       </Stack>
 
+      {/* 👂 wake word */}
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Box>
+          <Typography variant="body2" fontWeight={600}>
+            Wake word — "Hey {prefs.assistantName.trim() || "Aura"}"
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            While AuraOrbit is open on screen, say it to start a live voice chat (e.g. "Hey {prefs.assistantName.trim() || "Aura"}, what's due today?"). Not in the background or with the screen off.
+          </Typography>
+        </Box>
+        <Switch checked={prefs.wakeWord} onChange={(e) => setPrefs({ wakeWord: e.target.checked })} inputProps={{ "aria-label": "wake word" }} />
+      </Stack>
+
       {/* 🎧 live voice with headphones: no echo cancelling → normal media sound + volume buttons */}
       <Stack direction="row" alignItems="center" justifyContent="space-between">
         <Box>

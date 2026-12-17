@@ -44,6 +44,7 @@ import { alpha } from "@mui/material/styles";
 import BrandWordmark from "../components/BrandWordmark";
 import { backfillSearch } from "../features/notes/api";
 import AppLockGate from "../features/applock/AppLockGate";
+import WakeWord from "../features/voice/wake/WakeWord";
 
 const SIDEBAR_WIDTH = 232;
 const SIDEBAR_COLLAPSED = 80;
@@ -321,6 +322,7 @@ export default function DashboardLayout() {
                 </Box>
               )}
               {/* 🔎 search everything (N5) */}
+              <WakeWord />
               {section !== "/dashboard/search" && (
                 <Tooltip title="Search everything">
                   <IconButton onClick={() => navigate("/dashboard/search")} aria-label="search">
@@ -336,6 +338,7 @@ export default function DashboardLayout() {
                 {titleFor(section)}
               </Typography>
               {/* 🔎 search everything (N5) */}
+              <WakeWord />
               {section !== "/dashboard/search" && (
                 <Tooltip title="Search everything">
                   <IconButton onClick={() => navigate("/dashboard/search")} aria-label="search">

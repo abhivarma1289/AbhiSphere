@@ -5,6 +5,7 @@ import type { VoicePhase } from "../../chat/components/VoiceScreen";
 import { getVoicePrefs, setVoicePrefs, type Tone } from "../voice-prefs";
 import { liveTool, saveLiveTranscript, startLive, type LiveVoiceName } from "./api";
 import { Player, startMic, type Mic } from "./audio";
+import { setVoiceBusy } from "../voice-busy";
 
 /** your tone setting → a Gemini voice */
 const VOICE_FOR: Record<Tone, LiveVoiceName> = { deeper: "Charon", natural: "Zephyr", brighter: "Kore" };
@@ -50,6 +51,7 @@ export function useLiveVoice() {
   /** stop everything; save what was said. `why` = shown on screen (call dropped etc.) */
   const cleanup = useCallback(async (why?: string): Promise<boolean> => {
     open.current = false;
+    setVoiceBusy("live", false);
     if (ticker.current) window.clearInterval(ticker.current);
     ticker.current = null;
     mic.current?.stop();
@@ -83,7 +85,7 @@ export function useLiveVoice() {
       setTalking(level > 0.08);
       if (!mutedRef.current && session.current) session.current.sendRealtimeInput({ audio: { data: b64, mimeType: "audio/pcm;rate=16000" } });
     }, echoCancel);
-  const start = useCallback(async (useNotes?: boolean) => {
+  const start = useCallback(async (useNotes?: boolean, firstWords?: string) => {
     if (useNotes !== undefined) notesRef.current = useNotes;
     if (open.current) return;
     setActive(true);
@@ -95,6 +97,7 @@ export function useLiveVoice() {
     mutedRef.current = false;
     setPhase("thinking");
     open.current = true;
+    setVoiceBusy("live", true); // the wake word lets go of the mic
     try {
       const prefs = getVoicePrefs();
       const p = new Player(prefs.liveVolume);
@@ -166,6 +169,13 @@ export function useLiveVoice() {
         },
       });
       session.current = s;
+      // 👂 woken by "Hey Aura, …" → that question goes first; just "Hey Aura" → a short hello
+      const said = firstWords?.trim();
+      if (said) turns.current.push({ role: "user", text: said });
+      s.sendClientContent({
+        turns: [{ role: "user", parts: [{ text: said || "[The user just called you by name to start talking. Greet them in a few words and ask how you can help.]" }] }],
+        turnComplete: true,
+      });
 
       mic.current = await openMic(!prefs.headphones);
 

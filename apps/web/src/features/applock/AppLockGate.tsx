@@ -4,7 +4,7 @@ import FingerprintIcon from "@mui/icons-material/Fingerprint";
 import { getAuth, signOut } from "firebase/auth";
 import BrandLogo from "../../components/BrandLogo";
 import PinPad from "./PinPad";
-import { afterFailure, checkPin, getLock, LOCK_EVENT, saveLock, verifyBiometric, type LockConfig, markSeen, forgetSeen, seenRecently, biometricAvailable } from "./lock";
+import { afterFailure, checkPin, getLock, LOCK_EVENT, saveLock, verifyBiometric, type LockConfig, markSeen, forgetSeen, seenRecently, biometricAvailable, setAppLocked } from "./lock";
 
 /**
  * 🔒 The lock screen. Covers the whole app when:
@@ -75,6 +75,11 @@ export default function AppLockGate({ uid }: { uid: string }) {
   useEffect(() => {
     void biometricAvailable().then(setBioHere);
   }, []);
+
+  useEffect(() => {
+    setAppLocked(locked && !!cfg);
+    return () => setAppLocked(false);
+  }, [locked, cfg]);
 
   // nothing underneath can scroll / be tapped while locked
   useEffect(() => {

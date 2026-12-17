@@ -67,6 +67,7 @@ import VolumeDownIcon from "@mui/icons-material/VolumeDown";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import HeadphonesIcon from "@mui/icons-material/Headphones";
 import { useVoicePrefs } from "../../voice/voice-prefs";
+import { setVoiceBusy } from "../../voice/voice-busy";
 
 /** Messages, header and composer share one centred column → their edges line up. */
 const COLUMN = 800;
@@ -372,9 +373,13 @@ export default function ChatPage() {
   // 🎙️ live voice (Wave 6): talk naturally, interrupt any time — falls back to the classic voice mode
   const live = useLiveVoice();
   const [voicePrefs] = useVoicePrefs();
-  function startVoiceMode() {
+  useEffect(() => {
+    setVoiceBusy("classic", voiceMode); // 👂 the wake word steps aside while we listen
+    return () => setVoiceBusy("classic", false);
+  }, [voiceMode]);
+  function startVoiceMode(firstWords?: string) {
     if (live.supported) {
-      void live.start(useNotes).catch((e: Error) => {
+      void live.start(useNotes, firstWords).catch((e: Error) => {
         setError(`Live voice isn't available right now (${e.message}) — using the classic voice mode.`);
         startClassicVoice();
       });
@@ -443,6 +448,7 @@ export default function ChatPage() {
     const notes = params.get("notes");
     const chatId = params.get("c"); // 🔎 from Search: open that chat
     const ask = params.get("q"); // 🔎 from Search: "Ask the AI" with the words already typed
+    // (?voice=1&say=… → from the wake word: "Hey Aura, what's due today")
     if (!voice && !dictate && !notes && !chatId && !ask) return;
     setParams({}, { replace: true });
     if (notes) {
@@ -455,7 +461,7 @@ export default function ChatPage() {
     }
     if (chatId && /^[a-f0-9]{24}$/.test(chatId)) void openConversation(chatId);
     if (ask) setInput(ask.slice(0, 2000));
-    if (voice) startVoiceMode();
+    if (voice) startVoiceMode(params.get("say") ?? undefined);
     else if (dictate && dictation.supported) dictation.start();
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -995,7 +1001,7 @@ export default function ChatPage() {
                   </IconButton>
                 ) : (
                   <Tooltip title={`Talk with ${APP_NAME}`}>
-                    <IconButton aria-label="start voice conversation" onClick={startVoiceMode} sx={roundButton}>
+                    <IconButton aria-label="start voice conversation" onClick={() => startVoiceMode()} sx={roundButton}>
                       <GraphicEqIcon />
                     </IconButton>
                   </Tooltip>
