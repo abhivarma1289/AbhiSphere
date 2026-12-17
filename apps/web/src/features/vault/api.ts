@@ -2,9 +2,10 @@ import { getIdToken } from "../../lib/authToken";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
+/** built-in folders — you can add your own (name + an emoji as its logo) */
 export const FOLDERS = ["Identity", "Education", "Medical", "Finance", "Insurance", "Vehicle", "Property", "Other"] as const;
-export type Folder = (typeof FOLDERS)[number];
-export const FOLDER_EMOJI: Record<Folder, string> = {
+export type Folder = string;
+export const FOLDER_EMOJI: Record<string, string> = {
   Identity: "🪪",
   Education: "🎓",
   Medical: "🩺",
@@ -14,6 +15,10 @@ export const FOLDER_EMOJI: Record<Folder, string> = {
   Property: "🏠",
   Other: "📁",
 };
+export interface CustomFolder {
+  name: string;
+  emoji: string;
+}
 
 export interface VaultFile {
   _id: string;
@@ -43,7 +48,8 @@ export interface VaultInput {
 }
 export interface VaultSummary {
   ready: boolean;
-  folders: Partial<Record<Folder, number>>;
+  customFolders: CustomFolder[];
+  folders: Record<string, number>;
   expiringSoon: { _id: string; title: string; folder: Folder; expiresAt: string }[];
 }
 
@@ -67,7 +73,9 @@ async function call(path: string, init: RequestInit = {}) {
 }
 
 export const vaultSummary = async (): Promise<VaultSummary> => (await call("/vault/summary")).json();
-export const listVault = async (folder?: Folder): Promise<VaultDoc[]> => (await call(`/vault${folder ? `?folder=${folder}` : ""}`)).json();
+export const listVault = async (folder?: Folder): Promise<VaultDoc[]> => (await call(`/vault${folder ? `?folder=${encodeURIComponent(folder)}` : ""}`)).json();
+export const saveVaultFolders = async (folders: CustomFolder[]): Promise<{ customFolders: CustomFolder[]; moved: number }> =>
+  (await call("/vault/folders", { method: "PUT", body: JSON.stringify({ folders }) })).json();
 export const getVaultDoc = async (id: string): Promise<VaultDoc> => (await call(`/vault/${id}`)).json();
 export const createVaultDoc = async (d: VaultInput): Promise<VaultDoc> => (await call("/vault", { method: "POST", body: JSON.stringify(d) })).json();
 export const updateVaultDoc = async (id: string, d: Partial<VaultInput>): Promise<VaultDoc> =>

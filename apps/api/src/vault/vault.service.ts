@@ -8,8 +8,16 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, mongo } from 'mongoose';
-import { VaultDocument } from './schemas/vault-document.schema';
-import { CreateVaultDocDto, UpdateVaultDocDto } from './dto/vault.dto';
+import {
+  VAULT_FOLDERS,
+  VaultDocument,
+  VaultSettings,
+} from './schemas/vault-document.schema';
+import {
+  CreateVaultDocDto,
+  UpdateVaultDocDto,
+  VaultFolderDefDto,
+} from './dto/vault.dto';
 import { masterKeyFrom, open, openText, seal, sealText } from './vault-crypto';
 import { nextExpiryRemind } from '../reminders/next-remind';
 
@@ -42,6 +50,8 @@ export class VaultService {
     config: ConfigService,
     @InjectModel(VaultDocument.name)
     private readonly model: Model<VaultDocument>,
+    @InjectModel(VaultSettings.name)
+    private readonly settings: Model<VaultSettings>,
     @InjectConnection() private readonly connection: Connection,
   ) {
     this.master = masterKeyFrom(config.get<string>('VAULT_MASTER_KEY'));
@@ -118,9 +128,54 @@ export class VaultService {
     return docs.map((d) => this.view(d));
   }
 
+  /** 📁 the user's own folders (name + emoji logo) */
+  private async customFolders(userId: string) {
+    const s = await this.settings.findOne({ userId }).lean();
+    return (s?.folders ?? []).map((f) => ({ name: f.name, emoji: f.emoji }));
+  }
+
+  /** a document can only go into a built-in folder or one of YOUR folders */
+  private async checkFolder(userId: string, folder: string) {
+    const f = folder.trim();
+    if ((VAULT_FOLDERS as readonly string[]).includes(f)) return f;
+    const mine = await this.customFolders(userId);
+    const hit = mine.find((m) => m.name.toLowerCase() === f.toLowerCase());
+    if (!hit) throw new BadRequestException(`No folder called "${f}".`);
+    return hit.name;
+  }
+
+  /**
+   * ✏️ save the user's folder list. Names are tidied, built-in names and repeats dropped.
+   * Documents in a folder that was removed move to "Other" — nothing is lost.
+   */
+  async setFolders(userId: string, input: VaultFolderDefDto[]) {
+    const taken = new Set(VAULT_FOLDERS.map((f) => f.toLowerCase()));
+    const folders: { name: string; emoji: string }[] = [];
+    for (const f of input) {
+      const name = f.name.replace(/\s+/g, ' ').trim().slice(0, 30);
+      const emoji = f.emoji.trim() || '📁';
+      if (!name || taken.has(name.toLowerCase())) continue;
+      taken.add(name.toLowerCase());
+      folders.push({ name, emoji });
+    }
+    await this.settings.updateOne(
+      { userId },
+      { $set: { folders } },
+      { upsert: true },
+    );
+    const moved = await this.model.updateMany(
+      {
+        userId,
+        folder: { $nin: [...VAULT_FOLDERS, ...folders.map((f) => f.name)] },
+      },
+      { $set: { folder: 'Other' } },
+    );
+    return { customFolders: folders, moved: moved.modifiedCount };
+  }
+
   /** counts per folder + what expires in the next 60 days */
   async summary(userId: string) {
-    const [folders, soon] = await Promise.all([
+    const [folders, soon, customFolders] = await Promise.all([
       this.model.aggregate<{ _id: string; count: number }>([
         { $match: { userId } },
         { $group: { _id: '$folder', count: { $sum: 1 } } },
@@ -134,9 +189,11 @@ export class VaultService {
         .sort({ expiresAt: 1 })
         .limit(10)
         .lean(),
+      this.customFolders(userId),
     ]);
     return {
       ready: this.ready,
+      customFolders,
       folders: Object.fromEntries(folders.map((f) => [f._id, f.count])),
       expiringSoon: soon.map((d) => ({
         _id: String(d._id),
@@ -154,11 +211,12 @@ export class VaultService {
   }
 
   async create(userId: string, dto: CreateVaultDocDto) {
+    const folder = await this.checkFolder(userId, dto.folder ?? 'Other');
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : undefined;
     const doc = await this.model.create({
       userId,
       title: dto.title.trim(),
-      folder: dto.folder ?? 'Other',
+      folder,
       secret: this.secretOf(dto.number, dto.notes),
       issuedAt: dto.issuedAt ? new Date(dto.issuedAt) : undefined,
       expiresAt,
@@ -173,7 +231,8 @@ export class VaultService {
     const doc = await this.model.findOne({ _id: objectId(id), userId });
     if (!doc) throw new NotFoundException('Not found');
     if (dto.title !== undefined) doc.title = dto.title.trim();
-    if (dto.folder !== undefined) doc.folder = dto.folder;
+    if (dto.folder !== undefined)
+      doc.folder = await this.checkFolder(userId, dto.folder);
     if (dto.number !== undefined || dto.notes !== undefined) {
       const cur = this.view(doc.toObject());
       doc.secret = this.secretOf(

@@ -11,7 +11,8 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
 import { usePageHeader } from "../../layouts/header";
 import { useSmoothNavigate } from "../../lib/useSmoothNavigate";
-import { deleteVaultDoc, deleteVaultFile, FOLDER_EMOJI, fetchVaultFile, getVaultDoc, type VaultDoc, type VaultFile } from "./api";
+import { deleteVaultDoc, deleteVaultFile, fetchVaultFile, getVaultDoc, type VaultDoc, type VaultFile } from "./api";
+import { useFolders } from "./folders";
 import VaultDocSheet from "./VaultDocSheet";
 import { expiryChip } from "./expiry";
 
@@ -111,6 +112,7 @@ export default function VaultDocPage() {
   const [doc, setDoc] = useState<VaultDoc | null>(null);
   const [error, setError] = useState("");
   const [show, setShow] = useState(false);
+  const { emojiOf } = useFolders();
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toast, setToast] = useState("");
@@ -143,7 +145,7 @@ export default function VaultDocPage() {
   return (
     <Box sx={{ maxWidth: 720, mx: "auto", pb: 6 }}>
       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-        <Chip label={`${FOLDER_EMOJI[doc.folder]} ${doc.folder}`} />
+        <Chip label={`${emojiOf(doc.folder)} ${doc.folder}`} />
         {c && <Chip color={c.color} variant={c.color === "default" ? "outlined" : "filled"} label={c.label} />}
         {doc.issuedAt && <Chip variant="outlined" label={`Issued ${new Date(doc.issuedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`} />}
       </Stack>

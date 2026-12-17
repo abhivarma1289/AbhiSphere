@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Chip, Drawer, Stack, TextField, Typography } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import { useBackButton } from "../../lib/useBackButton";
-import { addVaultFile, createVaultDoc, FOLDER_EMOJI, FOLDERS, updateVaultDoc, type Folder, type VaultDoc } from "./api";
+import { addVaultFile, createVaultDoc, updateVaultDoc, type Folder, type VaultDoc } from "./api";
+import { useFolders } from "./folders";
+import FoldersSheet from "./FoldersSheet";
 
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : "");
 /** "2030-05-01" → 9 AM that day (my time) — expiry reminders arrive at a sensible hour */
@@ -23,6 +25,8 @@ export default function VaultDocSheet({ open, doc, onClose, onSaved }: { open: b
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const pick = useRef<HTMLInputElement>(null);
+  const [newFolder, setNewFolder] = useState(false);
+  const { all, emojiOf } = useFolders();
   useBackButton(open, onClose);
 
   useEffect(() => {
@@ -60,9 +64,10 @@ export default function VaultDocSheet({ open, doc, onClose, onSaved }: { open: b
         <Box sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: "divider", mx: "auto", mb: 2 }} />
         <TextField label="Document" placeholder="e.g. PAN card, Car RC, Health insurance" value={title} onChange={(e) => setTitle(e.target.value)} fullWidth size="small" autoFocus={!doc} slotProps={{ htmlInput: { maxLength: 120 } }} />
         <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.5 }}>
-          {FOLDERS.map((f) => (
-            <Chip key={f} label={`${FOLDER_EMOJI[f]} ${f}`} color={folder === f ? "primary" : "default"} variant={folder === f ? "filled" : "outlined"} onClick={() => setFolder(f)} />
+          {all.map((f) => (
+            <Chip key={f} label={`${emojiOf(f)} ${f}`} color={folder === f ? "primary" : "default"} variant={folder === f ? "filled" : "outlined"} onClick={() => setFolder(f)} />
           ))}
+          <Chip label="＋ New folder" variant="outlined" onClick={() => setNewFolder(true)} sx={{ borderStyle: "dashed" }} />
         </Stack>
         <TextField label="Number (encrypted)" placeholder="e.g. ABCDE1234F" value={number} onChange={(e) => setNumber(e.target.value)} fullWidth size="small" sx={{ mt: 2 }} slotProps={{ htmlInput: { maxLength: 100, autoComplete: "off" } }} />
         <Stack direction="row" spacing={1.5} sx={{ mt: 2 }}>
@@ -112,6 +117,7 @@ export default function VaultDocSheet({ open, doc, onClose, onSaved }: { open: b
           </Button>
         </Stack>
       </Box>
+      <FoldersSheet open={newFolder} onClose={() => setNewFolder(false)} onSaved={(_, added) => added && setFolder(added)} />
     </Drawer>
   );
 }

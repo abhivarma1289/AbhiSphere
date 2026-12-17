@@ -58,8 +58,9 @@ export class VaultDocument {
   @Prop({ required: true, trim: true })
   title: string;
 
-  @Prop({ required: true, enum: VAULT_FOLDERS, default: 'Other' })
-  folder: VaultFolder;
+  /** a built-in folder (VAULT_FOLDERS) or one of the user's own (VaultSettings.folders) */
+  @Prop({ required: true, trim: true, maxlength: 30, default: 'Other' })
+  folder: string;
 
   @Prop()
   secret?: string; // sealText({ number, notes })
@@ -83,3 +84,25 @@ VaultDocumentSchema.index(
   { nextRemindAt: 1 },
   { partialFilterExpression: { nextRemindAt: { $exists: true } } },
 );
+
+/** 📁 a folder the user made: "Pets 🐶", "Kids 🧒" — name + an emoji as its logo */
+@Schema({ _id: false })
+export class VaultFolderDef {
+  @Prop({ required: true, trim: true, maxlength: 30 })
+  name: string;
+
+  @Prop({ required: true, maxlength: 16 })
+  emoji: string;
+}
+export const VaultFolderDefSchema =
+  SchemaFactory.createForClass(VaultFolderDef);
+
+@Schema({ timestamps: true, collection: 'vault_settings' })
+export class VaultSettings {
+  @Prop({ required: true, unique: true })
+  userId: string;
+
+  @Prop({ type: [VaultFolderDefSchema], default: [] })
+  folders: VaultFolderDef[];
+}
+export const VaultSettingsSchema = SchemaFactory.createForClass(VaultSettings);

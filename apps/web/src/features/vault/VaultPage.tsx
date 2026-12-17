@@ -4,7 +4,9 @@ import AddIcon from "@mui/icons-material/Add";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import { usePageHeader } from "../../layouts/header";
 import { useSmoothNavigate } from "../../lib/useSmoothNavigate";
-import { FOLDER_EMOJI, FOLDERS, listVault, vaultSummary, type Folder, type VaultDoc, type VaultSummary } from "./api";
+import { listVault, vaultSummary, type Folder, type VaultDoc, type VaultSummary } from "./api";
+import { setCustomFolders, useFolders } from "./folders";
+import FoldersSheet from "./FoldersSheet";
 import VaultDocSheet from "./VaultDocSheet";
 import { expiryChip } from "./expiry";
 
@@ -19,6 +21,8 @@ export default function VaultPage() {
   const [summary, setSummary] = useState<VaultSummary | null>(null);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const { all, emojiOf } = useFolders();
 
   usePageHeader({ title: "Vault" }, []);
 
@@ -27,6 +31,7 @@ export default function VaultPage() {
     try {
       const s = await vaultSummary();
       setSummary(s);
+      setCustomFolders(s.customFolders ?? []);
       if (s.ready) setDocs(await listVault(folder));
       else setDocs([]);
     } catch (e) {
@@ -69,7 +74,7 @@ export default function VaultPage() {
             return (
               <ButtonBase key={d._id} onClick={() => navigate(`/dashboard/vault/${d._id}`)} sx={{ display: "flex", width: "100%", justifyContent: "space-between", py: 0.5, borderRadius: 2 }}>
                 <Typography variant="body2">
-                  {FOLDER_EMOJI[d.folder]} {d.title}
+                  {emojiOf(d.folder)} {d.title}
                 </Typography>
                 {c && <Chip size="small" color={c.color} label={c.label} />}
               </ButtonBase>
@@ -81,16 +86,17 @@ export default function VaultPage() {
       {/* 📁 folders */}
       <Stack direction="row" spacing={1} sx={{ mb: 2, overflowX: "auto", pb: 0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
         <Chip label={`All · ${total}`} color={!folder ? "primary" : "default"} variant={!folder ? "filled" : "outlined"} onClick={() => setFolder(undefined)} sx={{ flexShrink: 0 }} />
-        {FOLDERS.map((f) => (
+        {all.map((f) => (
           <Chip
             key={f}
-            label={`${FOLDER_EMOJI[f]} ${f}${summary?.folders[f] ? ` · ${summary.folders[f]}` : ""}`}
+            label={`${emojiOf(f)} ${f}${summary?.folders[f] ? ` · ${summary.folders[f]}` : ""}`}
             color={folder === f ? "primary" : "default"}
             variant={folder === f ? "filled" : "outlined"}
             onClick={() => setFolder(folder === f ? undefined : f)}
             sx={{ flexShrink: 0 }}
           />
         ))}
+        {summary?.ready && <Chip label="＋ Folder" variant="outlined" onClick={() => setManaging(true)} sx={{ flexShrink: 0, borderStyle: "dashed" }} />}
       </Stack>
 
       {docs === null ? (
@@ -115,7 +121,7 @@ export default function VaultPage() {
                 onClick={() => navigate(`/dashboard/vault/${d._id}`)}
                 sx={{ display: "flex", width: "100%", textAlign: "left", gap: 1.5, px: 1.5, py: 1.25, borderTop: i ? 1 : 0, borderColor: "divider" }}
               >
-                <Box sx={{ width: 42, height: 42, borderRadius: 2, bgcolor: "surface.main", display: "grid", placeItems: "center", fontSize: 22, flexShrink: 0 }}>{FOLDER_EMOJI[d.folder]}</Box>
+                <Box sx={{ width: 42, height: 42, borderRadius: 2, bgcolor: "surface.main", display: "grid", placeItems: "center", fontSize: 22, flexShrink: 0 }}>{emojiOf(d.folder)}</Box>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography noWrap sx={{ fontWeight: 600 }}>
                     {d.title}
@@ -138,6 +144,7 @@ export default function VaultPage() {
           </Fab>
         </Portal>
       )}
+      <FoldersSheet open={managing} onClose={() => setManaging(false)} onSaved={() => void load()} />
       <VaultDocSheet open={adding} onClose={() => setAdding(false)} onSaved={(d) => navigate(`/dashboard/vault/${d._id}`)} />
     </Box>
   );

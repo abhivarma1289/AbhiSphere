@@ -19,7 +19,11 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { MAX_VAULT_FILE, VaultService } from './vault.service';
-import { CreateVaultDocDto, UpdateVaultDocDto } from './dto/vault.dto';
+import {
+  CreateVaultDocDto,
+  UpdateVaultDocDto,
+  VaultFoldersDto,
+} from './dto/vault.dto';
 
 type AuthedRequest = Request & { user: { uid: string } };
 
@@ -37,6 +41,12 @@ export class VaultController {
   @Get('summary')
   summary(@Req() req: AuthedRequest) {
     return this.vault.summary(req.user.uid);
+  }
+
+  /** 📁 save your own folders (name + emoji logo). Docs in a removed folder move to "Other". */
+  @Put('folders')
+  setFolders(@Req() req: AuthedRequest, @Body() dto: VaultFoldersDto) {
+    return this.vault.setFolders(req.user.uid, dto.folders);
   }
 
   @Get(':id')
