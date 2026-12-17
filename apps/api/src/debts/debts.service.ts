@@ -195,7 +195,7 @@ export class DebtsService {
     const doc = await this.mine(userId, id);
     const before = doc.payments.length;
     doc.payments = doc.payments.filter(
-      (p) => String(p._id) !== paymentId,
+      (p) => String(p._id) !== String(paymentId),
     ) as never;
     if (doc.payments.length === before)
       throw new NotFoundException('Payment not found');

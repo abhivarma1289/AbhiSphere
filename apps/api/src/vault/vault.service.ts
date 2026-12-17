@@ -244,7 +244,7 @@ export class VaultService {
   /** 👁 open one file: read the ciphertext, decrypt in memory */
   async readFile(userId: string, id: string, fileRef: string) {
     const doc = await this.model.findOne({ _id: objectId(id), userId }).lean();
-    const f = doc?.files.find((x) => String(x._id) === fileRef);
+    const f = doc?.files.find((x) => String(x._id) === String(fileRef));
     if (!doc || !f) throw new NotFoundException('Not found');
     const chunks: Buffer[] = [];
     await new Promise<void>((resolve, reject) => {
@@ -268,10 +268,12 @@ export class VaultService {
 
   async removeFile(userId: string, id: string, fileRef: string) {
     const doc = await this.model.findOne({ _id: objectId(id), userId });
-    const f = doc?.files.find((x) => String(x._id) === fileRef);
+    const f = doc?.files.find((x) => String(x._id) === String(fileRef));
     if (!doc || !f) throw new NotFoundException('Not found');
     await this.bucket.delete(new mongo.ObjectId(f.fileId)).catch(() => {});
-    doc.files = doc.files.filter((x) => String(x._id) !== fileRef) as never;
+    doc.files = doc.files.filter(
+      (x) => String(x._id) !== String(fileRef),
+    ) as never;
     await doc.save();
     return this.view(doc.toObject());
   }
