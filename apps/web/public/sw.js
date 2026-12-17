@@ -13,12 +13,18 @@ self.addEventListener("push", (event) => {
   } catch {
     p = { title: "AuraOrbit", body: event.data ? event.data.text() : "" };
   }
-  const actions = p.token
+  // 📞 a reminder CALL: Answer opens the call screen; it rings (vibrates) like a call and stays
+  const actions = p.call
     ? [
-        { action: "done", title: "✓ Done" },
-        { action: "snooze", title: p.snoozeLabel || "Snooze" },
+        { action: "answer", title: "📞 Answer" },
+        ...(p.token ? [{ action: "snooze", title: p.snoozeLabel || "Snooze" }] : []),
       ]
-    : [];
+    : p.token
+      ? [
+          { action: "done", title: "✓ Done" },
+          { action: "snooze", title: p.snoozeLabel || "Snooze" },
+        ]
+      : [];
   event.waitUntil(
     self.registration.showNotification(p.title || "AuraOrbit", {
       body: p.body || "",
@@ -26,7 +32,8 @@ self.addEventListener("push", (event) => {
       badge: "/icon-192.png",
       tag: p.tag,
       renotify: !!p.tag, // a repeat of the same reminder still buzzes
-      requireInteraction: !!p.token, // reminders stay until you act on them
+      requireInteraction: !!p.token || !!p.call, // reminders stay until you act on them
+      vibrate: p.call ? [800, 400, 800, 400, 800, 400, 800, 400, 800] : undefined,
       data: { url: p.url || "/dashboard", token: p.token },
       actions,
     }),

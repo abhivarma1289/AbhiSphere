@@ -5,6 +5,7 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsMongoId,
   IsObject,
   IsOptional,
   IsString,
@@ -30,6 +31,19 @@ export class StartLiveDto {
   @IsString()
   @MaxLength(20)
   assistantName?: string;
+
+  @ApiPropertyOptional({
+    enum: ['task', 'debt', 'vault'],
+    description: '📞 a reminder call about this item',
+  })
+  @IsOptional()
+  @IsIn(['task', 'debt', 'vault'])
+  callKind?: 'task' | 'debt' | 'vault';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  callId?: string;
 
   @ApiPropertyOptional({
     default: true,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Stack, Switch, Typography } from "@mui/material";
-import { disablePush, enablePush, pushState, sendTestPush } from "./push";
+import { disablePush, enablePush, getCallStyle, pushState, sendTestCall, sendTestPush, setCallStyle } from "./push";
 
 /**
  * 🔔 On / off for THIS device + a test button. Reminders for tasks (at due, before, repeat until done…)
@@ -10,6 +10,10 @@ export default function NotificationsCard({ compact = false }: { compact?: boole
   const [state, setState] = useState<"unsupported" | "blocked" | "on" | "off" | "loading">("loading");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [callStyle, setCallStyleState] = useState(false);
+  useEffect(() => {
+    if (state === "on" && !compact) void getCallStyle().then(setCallStyleState).catch(() => {});
+  }, [state, compact]);
 
   useEffect(() => {
     pushState()
@@ -66,6 +70,50 @@ export default function NotificationsCard({ compact = false }: { compact?: boole
       {state === "on" && !compact && (
         <Button size="small" onClick={() => void test()} disabled={busy} sx={{ alignSelf: "flex-start", textTransform: "none" }}>
           Send a test notification
+        </Button>
+      )}
+      {state === "on" && !compact && (
+        <Stack direction="row" alignItems="center" justifyContent="space-between">
+          <Stack>
+            <Typography>📞 Reminders as a call</Typography>
+            <Typography variant="caption" color="text.secondary">
+              Rings like a call — tap Answer and the AI tells you the reminder; say "done" or "snooze 30 minutes".
+            </Typography>
+          </Stack>
+          <Switch
+            checked={callStyle}
+            disabled={busy}
+            onChange={async (e) => {
+              const on = e.target.checked;
+              setCallStyleState(on);
+              try {
+                await setCallStyle(on);
+              } catch {
+                setCallStyleState(!on);
+                setNote("Couldn't change it — try again.");
+              }
+            }}
+          />
+        </Stack>
+      )}
+      {state === "on" && !compact && callStyle && (
+        <Button
+          size="small"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const r = await sendTestCall();
+              setNote(r.reason ?? (r.sent ? "Calling… lock the phone or switch apps — it rings in a few seconds." : "Nothing was sent — turn notifications off and on again."));
+            } catch {
+              setNote("Couldn't send the test call.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+          sx={{ alignSelf: "flex-start", textTransform: "none" }}
+        >
+          📞 Try a reminder call
         </Button>
       )}
       {!compact && (

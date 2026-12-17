@@ -14,6 +14,22 @@ export interface PushPayload {
   tag?: string; // same tag → replaces the older notification instead of stacking
   token?: string; // signed token for the Done / Snooze buttons
   snoozeLabel?: string;
+  /** what this reminder is about — devices with 📞 call style get a ringing call instead */
+  call?: { kind: 'task' | 'debt' | 'vault'; id: string; title: string };
+}
+
+/** 📞 the "incoming call" version of a reminder */
+function asCall(p: PushPayload): Record<string, unknown> {
+  const c = p.call!;
+  return {
+    title: '📞 Reminder call',
+    body: `${c.title} — tap Answer to talk`,
+    url: `/dashboard/call?k=${c.kind}&id=${c.id}`,
+    tag: p.tag,
+    token: p.token,
+    snoozeLabel: p.snoozeLabel,
+    call: true,
+  };
 }
 
 /**
@@ -65,6 +81,21 @@ export class PushService {
     return { subscribed: false };
   }
 
+  /** 📞 this device: ringing call-style reminders on / off */
+  async setCallStyle(userId: string, endpoint: string, on: boolean) {
+    const r = await this.subs.updateOne(
+      { userId, endpoint },
+      { $set: { callStyle: on } },
+    );
+    return { callStyle: on, found: r.matchedCount > 0 };
+  }
+
+  async callStyleOf(userId: string, endpoint?: string) {
+    if (!endpoint) return false;
+    const s = await this.subs.findOne({ userId, endpoint }).lean();
+    return !!s?.callStyle;
+  }
+
   async devices(userId: string) {
     return this.subs.countDocuments({ userId });
   }
@@ -79,7 +110,11 @@ export class PushService {
         try {
           await webpush.sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-            JSON.stringify(payload),
+            JSON.stringify(
+              s.callStyle && payload.call
+                ? asCall(payload)
+                : { ...payload, call: undefined },
+            ),
             { TTL: 6 * 3600, urgency: 'high' },
           );
           sent++;

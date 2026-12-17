@@ -7,6 +7,7 @@ import {
   IsUrl,
   MaxLength,
   ValidateNested,
+  IsBoolean,
 } from 'class-validator';
 
 class PushKeysDto {
@@ -48,6 +49,17 @@ export class UnsubscribeDto {
 }
 
 /** a button on the notification */
+export class CallStyleDto {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(1000)
+  endpoint: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  on: boolean;
+}
+
 export class ReminderActionDto {
   @ApiProperty()
   @IsString()

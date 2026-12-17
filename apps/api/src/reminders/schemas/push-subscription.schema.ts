@@ -17,6 +17,10 @@ export class PushSubscription {
 
   @Prop()
   userAgent?: string;
+
+  /** 📞 this device gets reminders as a ringing "Aura is calling" (answer → a voice call) */
+  @Prop({ default: false })
+  callStyle: boolean;
 }
 export const PushSubscriptionSchema =
   SchemaFactory.createForClass(PushSubscription);

@@ -29,5 +29,6 @@ import { RemindersController } from './reminders.controller';
   ],
   controllers: [RemindersController],
   providers: [PushService, RemindersService],
+  exports: [RemindersService], // 📞 reminder calls (live voice)
 })
 export class RemindersModule {}

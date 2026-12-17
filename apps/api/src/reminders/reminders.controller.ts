@@ -5,6 +5,7 @@ import {
   Get,
   Headers,
   Post,
+  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { timingSafeEqual } from 'crypto';
 import { RemindersService } from './reminders.service';
 import { PushService } from './push.service';
 import {
+  CallStyleDto,
   ReminderActionDto,
   SubscribeDto,
   UnsubscribeDto,
@@ -53,11 +55,29 @@ export class RemindersController {
 
   @ApiBearerAuth('firebase')
   @Get('push/status')
-  async status(@Req() req: AuthedRequest) {
+  async status(
+    @Req() req: AuthedRequest,
+    @Query('endpoint') endpoint?: string,
+  ) {
     return {
       enabled: this.push.enabled,
       devices: await this.push.devices(req.user.uid),
+      callStyle: await this.push.callStyleOf(req.user.uid, endpoint),
     };
+  }
+
+  @ApiBearerAuth('firebase')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('push/test-call')
+  testCall(@Req() req: AuthedRequest) {
+    return this.reminders.testCall(req.user.uid);
+  }
+
+  /** 📞 this device: reminders as a ringing call */
+  @ApiBearerAuth('firebase')
+  @Post('push/call-style')
+  callStyle(@Req() req: AuthedRequest, @Body() dto: CallStyleDto) {
+    return this.push.setCallStyle(req.user.uid, dto.endpoint, dto.on);
   }
 
   @ApiBearerAuth('firebase')

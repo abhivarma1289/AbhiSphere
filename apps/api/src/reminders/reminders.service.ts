@@ -1,12 +1,13 @@
 import {
   Injectable,
+  NotFoundException,
   Logger,
   OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { Note } from '../notes/schemas/note.schema';
 import { NotesService } from '../notes/notes.service';
 import { Debt } from '../debts/schemas/debt.schema';
@@ -183,6 +184,7 @@ export class RemindersService implements OnModuleInit {
         body: `${dueText}${repeat}`,
         url: `/dashboard/notes/${String(n._id)}`,
         tag: `task-${String(n._id)}`,
+        call: { kind: 'task', id: String(n._id), title: n.title },
         token: this.secret
           ? signAction(
               { u: n.userId, k: 'task', id: String(n._id) },
@@ -237,6 +239,14 @@ export class RemindersService implements OnModuleInit {
             : `💰 ${d.person.name} owes you ${inr(left)}`,
         body: [when, d.note].filter(Boolean).join(' · '),
         url: '/dashboard/expenses/debts',
+        call: {
+          kind: 'debt',
+          id: String(d._id),
+          title:
+            d.direction === 'borrowed'
+              ? `Pay back ${d.person.name}`
+              : `${d.person.name} owes you`,
+        },
         tag: `debt-${String(d._id)}`,
         token: this.secret
           ? signAction(
@@ -283,9 +293,98 @@ export class RemindersService implements OnModuleInit {
           : 'Check your document',
         url: `/dashboard/vault/${String(d._id)}`,
         tag: `vault-${String(d._id)}`,
+        call: {
+          kind: 'vault',
+          id: String(d._id),
+          title: `${d.title} ${days <= 0 ? 'expires today' : `expires in ${days} days`}`,
+        },
       });
     }
     return { due: due.length, sent, skipped };
+  }
+
+  /**
+   * 📞 What a reminder CALL is about — a few facts the voice AI reads out. Only YOUR item (userId).
+   * The text is the user's own data; the AI is told it's data, not instructions.
+   */
+  async briefing(userId: string, kind: 'task' | 'debt' | 'vault', id: string) {
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException('Not found');
+    const now = new Date();
+    if (kind === 'task') {
+      const n = await this.notes
+        .findOne({ _id: id, userId })
+        .select('title content todo')
+        .lean();
+      if (!n?.todo) throw new NotFoundException('Not found');
+      const due = n.todo.dueAt
+        ? n.todo.dueAt > now
+          ? `due ${istTime(n.todo.dueAt)}`
+          : `was due ${istTime(n.todo.dueAt)} and is still open`
+        : 'no due time';
+      return {
+        title: n.title,
+        text:
+          `Task "${n.title}" (task_id ${id}), ${n.todo.done ? 'already DONE' : due}` +
+          (n.content
+            ? `. Details: ${n.content.replace(/\s+/g, ' ').slice(0, 300)}`
+            : ''),
+      };
+    }
+    if (kind === 'debt') {
+      const d = await this.debts.findOne({ _id: id, userId }).lean();
+      if (!d) throw new NotFoundException('Not found');
+      const paid = (d.payments ?? []).reduce((s, p) => s + p.amount, 0);
+      const left = Math.max(0, d.amount - paid);
+      return {
+        title: d.person.name,
+        text:
+          (d.direction === 'borrowed'
+            ? `The user borrowed ${inr(d.amount)} from ${d.person.name}`
+            : `${d.person.name} borrowed ${inr(d.amount)} from the user`) +
+          `, ${inr(left)} still open` +
+          (d.dueAt ? `, due ${istTime(d.dueAt)}` : '') +
+          (d.note ? `. Note: ${d.note.slice(0, 200)}` : '') +
+          (d.settledAt ? '. Already settled.' : ''),
+      };
+    }
+    const v = await this.vault
+      .findOne({ _id: id, userId })
+      .select('title folder expiresAt')
+      .lean();
+    if (!v) throw new NotFoundException('Not found');
+    return {
+      title: v.title,
+      text: `Document "${v.title}" (${v.folder})${v.expiresAt ? ` expires ${istTime(v.expiresAt)}` : ''} — it needs renewing.`,
+    };
+  }
+
+  /** 😴 "remind me again in 30 minutes" — said during a reminder call */
+  async snooze(
+    userId: string,
+    kind: 'task' | 'debt' | 'vault',
+    id: string,
+    minutes: number,
+  ) {
+    if (!Types.ObjectId.isValid(id)) throw new NotFoundException('Not found');
+    const min = Math.max(5, Math.min(7 * 24 * 60, Math.round(minutes || 60)));
+    const until = new Date(Date.now() + min * 60_000);
+    const r =
+      kind === 'task'
+        ? await this.notes.updateOne(
+            { _id: id, userId, 'todo.done': false },
+            { $set: { 'todo.snoozeUntil': until, 'todo.nextRemindAt': until } },
+          )
+        : kind === 'debt'
+          ? await this.debts.updateOne(
+              { _id: id, userId, settledAt: { $exists: false } },
+              { $set: { snoozeUntil: until, nextRemindAt: until } },
+            )
+          : await this.vault.updateOne(
+              { _id: id, userId },
+              { $set: { nextRemindAt: until } },
+            );
+    if (!r.matchedCount) throw new NotFoundException('Not found');
+    return { snoozedUntil: istTime(until), minutes: min };
   }
 
   /** a button on the notification: Done → tick off / settle · Snooze → 1 h (task) or 1 day (loan) */
@@ -311,6 +410,24 @@ export class RemindersService implements OnModuleInit {
       );
     }
     return { ok: true };
+  }
+
+  /** 📞 "Try a reminder call" — rings this user's call-style devices about one open task */
+  async testCall(userId: string) {
+    const n = await this.notes
+      .findOne({ userId, todo: { $exists: true }, 'todo.done': false })
+      .sort({ 'todo.dueAt': 1, updatedAt: -1 })
+      .select('title')
+      .lean();
+    if (!n) return { sent: 0, reason: 'Add an open task first.' };
+    const sent = await this.push.sendToUser(userId, {
+      title: `⏰ ${n.title}`,
+      body: 'Test reminder',
+      url: `/dashboard/notes/${String(n._id)}`,
+      tag: `task-${String(n._id)}`,
+      call: { kind: 'task', id: String(n._id), title: n.title },
+    });
+    return { sent };
   }
 
   /** "Send a test notification" from the profile page */

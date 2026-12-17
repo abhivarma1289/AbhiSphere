@@ -3,7 +3,7 @@ import type { Session } from "@google/genai";
 import { decideAction, type ChatAction } from "../../chat/api";
 import type { VoicePhase } from "../../chat/components/VoiceScreen";
 import { getVoicePrefs, setVoicePrefs, type Tone } from "../voice-prefs";
-import { liveTool, saveLiveTranscript, startLive, type LiveVoiceName } from "./api";
+import { liveTool, saveLiveTranscript, startLive, type CallKind, type LiveVoiceName } from "./api";
 import { Player, startMic, type Mic } from "./audio";
 import { setVoiceBusy } from "../voice-busy";
 
@@ -85,7 +85,9 @@ export function useLiveVoice() {
       setTalking(level > 0.08);
       if (!mutedRef.current && session.current) session.current.sendRealtimeInput({ audio: { data: b64, mimeType: "audio/pcm;rate=16000" } });
     }, echoCancel);
-  const start = useCallback(async (useNotes?: boolean, firstWords?: string) => {
+  const callRef = useRef<{ kind: CallKind; id: string } | null>(null);
+  const start = useCallback(async (useNotes?: boolean, firstWords?: string, call?: { kind: CallKind; id: string }) => {
+    callRef.current = call ?? null;
     if (useNotes !== undefined) notesRef.current = useNotes;
     if (open.current) return;
     setActive(true);
@@ -103,7 +105,7 @@ export function useLiveVoice() {
       const p = new Player(prefs.liveVolume);
       player.current = p;
       await p.resume(); // must happen inside the tap
-      const pass = await startLive({ voice: VOICE_FOR[prefs.tone] ?? "Zephyr", useNotes: notesRef.current, assistantName: prefs.assistantName || "Aura" });
+      const pass = await startLive({ voice: VOICE_FOR[prefs.tone] ?? "Zephyr", useNotes: notesRef.current, assistantName: prefs.assistantName || "Aura", callKind: call?.kind, callId: call?.id });
       convo.current = pass.conversationId;
       setConversationId(pass.conversationId);
 
@@ -148,7 +150,10 @@ export function useLiveVoice() {
               void (async () => {
                 let response: Record<string, unknown>;
                 try {
-                  const r = await liveTool(id!, fc.name ?? "", (fc.args ?? {}) as Record<string, unknown>);
+                  const args = { ...(fc.args ?? {}) } as Record<string, unknown>;
+                  // 😴 snooze: the AI says how long; WHICH reminder = the call we answered (server checks it's mine)
+                  if (fc.name === "snooze_reminder" && callRef.current) Object.assign(args, callRef.current);
+                  const r = await liveTool(id!, fc.name ?? "", args);
                   if (r.action) setActions((cur) => [...cur, r.action!]);
                   if (r.decided)
                     setActions((cur) => cur.map((a) => (a.id === r.decided!.id ? { ...a, status: r.decided!.status, resultNoteId: r.decided!.noteId } : a)));
@@ -173,7 +178,20 @@ export function useLiveVoice() {
       const said = firstWords?.trim();
       if (said) turns.current.push({ role: "user", text: said });
       s.sendClientContent({
-        turns: [{ role: "user", parts: [{ text: said || "[The user just called you by name to start talking. Greet them in a few words and ask how you can help.]" }] }],
+        turns: [
+          {
+            role: "user",
+            parts: [
+              {
+                text:
+                  said ||
+                  (call
+                    ? "[The user answered your reminder call. Start now: greet them and tell the reminder.]"
+                    : "[The user just called you by name to start talking. Greet them in a few words and ask how you can help.]"),
+              },
+            ],
+          },
+        ],
         turnComplete: true,
       });
 

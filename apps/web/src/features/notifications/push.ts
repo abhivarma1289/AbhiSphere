@@ -71,4 +71,21 @@ export async function disablePush() {
   await sub.unsubscribe();
 }
 
+/** 📞 this device: reminders as a ringing "Reminder call" (Answer → talk to the AI) */
+export async function getCallStyle(): Promise<boolean> {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) return false;
+  const s = await call(`/push/status?${new URLSearchParams({ endpoint: sub.endpoint })}`, "GET");
+  return !!s.callStyle;
+}
+export async function setCallStyle(on: boolean): Promise<boolean> {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) return false;
+  const r = await call("/push/call-style", "POST", { endpoint: sub.endpoint, on });
+  return !!r.found && on;
+}
+
+export const sendTestCall = (): Promise<{ sent: number; reason?: string }> => call("/push/test-call", "POST");
 export const sendTestPush = (): Promise<{ sent: number }> => call("/push/test", "POST");
