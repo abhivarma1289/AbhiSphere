@@ -9,10 +9,11 @@ import { useEffect, useState } from "react";
  */
 export type Tone = "deeper" | "natural" | "brighter";
 /** assistantName: what you call the assistant — "Hey Aura" (your own name for it if you like) */
-export type VoicePrefs = { voiceName: string; tone: Tone; rate: number; sounds: boolean; assistantName: string };
+/** liveVolume: live voice loudness (1 = normal, up to 3× boost) · headphones: no echo cancelling → normal media volume */
+export type VoicePrefs = { voiceName: string; tone: Tone; rate: number; sounds: boolean; assistantName: string; liveVolume: number; headphones: boolean };
 
 const KEY = "aura.voicePrefs";
-const DEFAULTS: VoicePrefs = { voiceName: "", tone: "natural", rate: 1, sounds: true, assistantName: "Aura" };
+const DEFAULTS: VoicePrefs = { voiceName: "", tone: "natural", rate: 1, sounds: true, assistantName: "Aura", liveVolume: 1.6, headphones: false };
 const listeners = new Set<() => void>();
 
 export const TONE_PITCH: Record<Tone, number> = { deeper: 0.8, natural: 1, brighter: 1.25 };

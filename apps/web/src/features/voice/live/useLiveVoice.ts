@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@google/genai";
 import { decideAction, type ChatAction } from "../../chat/api";
 import type { VoicePhase } from "../../chat/components/VoiceScreen";
-import { getVoicePrefs, type Tone } from "../voice-prefs";
+import { getVoicePrefs, setVoicePrefs, type Tone } from "../voice-prefs";
 import { liveTool, saveLiveTranscript, startLive, type LiveVoiceName } from "./api";
 import { Player, startMic, type Mic } from "./audio";
 
@@ -25,6 +25,8 @@ export function useLiveVoice() {
   const [talking, setTalking] = useState(false);
   const [actions, setActions] = useState<ChatAction[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [volume, setVolumeState] = useState(() => getVoicePrefs().liveVolume);
+  const [headphones, setHeadphonesState] = useState(() => getVoicePrefs().headphones);
 
   const session = useRef<Session | null>(null);
   const mic = useRef<Mic | null>(null);
@@ -76,6 +78,11 @@ export function useLiveVoice() {
   }, []);
 
   const notesRef = useRef(true);
+  const openMic = (echoCancel: boolean) =>
+    startMic((b64, level) => {
+      setTalking(level > 0.08);
+      if (!mutedRef.current && session.current) session.current.sendRealtimeInput({ audio: { data: b64, mimeType: "audio/pcm;rate=16000" } });
+    }, echoCancel);
   const start = useCallback(async (useNotes?: boolean) => {
     if (useNotes !== undefined) notesRef.current = useNotes;
     if (open.current) return;
@@ -90,7 +97,7 @@ export function useLiveVoice() {
     open.current = true;
     try {
       const prefs = getVoicePrefs();
-      const p = new Player();
+      const p = new Player(prefs.liveVolume);
       player.current = p;
       await p.resume(); // must happen inside the tap
       const pass = await startLive({ voice: VOICE_FOR[prefs.tone] ?? "Zephyr", useNotes: notesRef.current, assistantName: prefs.assistantName || "Aura" });
@@ -160,10 +167,7 @@ export function useLiveVoice() {
       });
       session.current = s;
 
-      mic.current = await startMic((b64, level) => {
-        setTalking(level > 0.08);
-        if (!mutedRef.current && session.current) session.current.sendRealtimeInput({ audio: { data: b64, mimeType: "audio/pcm;rate=16000" } });
-      });
+      mic.current = await openMic(!prefs.headphones);
 
       // the sphere follows what's happening
       ticker.current = window.setInterval(() => {
@@ -196,6 +200,27 @@ export function useLiveVoice() {
     if (mutedRef.current) player.current?.stop();
   }, [start]);
 
+  /** 🎧 headphones on/off — the mic restarts with / without echo cancelling right away */
+  const setHeadphones = useCallback(async (on: boolean) => {
+    setHeadphonesState(on);
+    setVoicePrefs({ headphones: on });
+    if (!mic.current) return;
+    mic.current.stop();
+    mic.current = null;
+    try {
+      mic.current = await openMic(!on);
+    } catch {
+      setNote("Couldn't restart the mic — end and start again.");
+    }
+  }, []);
+
+  /** 🔊 louder / quieter — works on top of the phone's own volume, remembered */
+  const setVolume = useCallback((v: number) => {
+    setVolumeState(v);
+    player.current?.setVolume(v);
+    setVoicePrefs({ liveVolume: v });
+  }, []);
+
   /** tapping Save / Cancel on a card (same server check as in the chat) */
   const decide = useCallback(async (action: ChatAction, decision: "save" | "cancel") => {
     const id = convo.current;
@@ -222,7 +247,7 @@ export function useLiveVoice() {
     [cleanup],
   );
 
-  return { active, phase, heard, caption, note, muted, talking, actions, conversationId, start, stop, toggleMic, decide, supported: liveSupported() };
+  return { headphones, setHeadphones, volume, setVolume, active, phase, heard, caption, note, muted, talking, actions, conversationId, start, stop, toggleMic, decide, supported: liveSupported() };
 }
 
 export function liveSupported() {

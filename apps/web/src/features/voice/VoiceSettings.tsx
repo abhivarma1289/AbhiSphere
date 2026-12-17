@@ -168,6 +168,19 @@ export default function VoiceSettings({ lang }: { lang: string }) {
           inputProps={{ "aria-label": "sound effects" }}
         />
       </Stack>
+
+      {/* 🎧 live voice with headphones: no echo cancelling → normal media sound + volume buttons */}
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Box>
+          <Typography variant="body2" fontWeight={600}>
+            Live voice with headphones
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            Fuller sound and normal volume buttons. Leave off on the loudspeaker (the AI would hear itself).
+          </Typography>
+        </Box>
+        <Switch checked={prefs.headphones} onChange={(e) => setPrefs({ headphones: e.target.checked })} inputProps={{ "aria-label": "live voice with headphones" }} />
+      </Stack>
     </Stack>
   );
 }

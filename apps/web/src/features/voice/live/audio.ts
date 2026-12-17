@@ -47,9 +47,13 @@ export interface Mic {
 }
 
 /** start the mic; onChunk gets base64 PCM + a 0..1 loudness */
-export async function startMic(onChunk: (b64: string, level: number) => void): Promise<Mic> {
+/**
+ * echoCancel ON (speaker): the phone goes into "call mode" so the AI doesn't hear itself — but the volume
+ * buttons then change CALL volume. Headphones: OFF → plays like normal media (louder, normal volume buttons).
+ */
+export async function startMic(onChunk: (b64: string, level: number) => void, echoCancel = true): Promise<Mic> {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    audio: { echoCancellation: echoCancel, noiseSuppression: echoCancel, autoGainControl: true, channelCount: 1 },
   });
   const ctx = new AudioContext();
   const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
@@ -85,6 +89,23 @@ export class Player {
   readonly ctx = new AudioContext();
   private next = 0;
   private sources = new Set<AudioBufferSourceNode>();
+  // 🔊 our own volume (boost up to 3×) → a compressor so loud doesn't crackle
+  private readonly gain = this.ctx.createGain();
+  private readonly comp = this.ctx.createDynamicsCompressor();
+
+  constructor(volume = 1) {
+    this.comp.threshold.value = -16;
+    this.comp.knee.value = 12;
+    this.comp.ratio.value = 4;
+    this.comp.attack.value = 0.003;
+    this.comp.release.value = 0.2;
+    this.gain.connect(this.comp).connect(this.ctx.destination);
+    this.setVolume(volume);
+  }
+
+  setVolume(v: number) {
+    this.gain.gain.setTargetAtTime(Math.max(0, Math.min(3, v)), this.ctx.currentTime, 0.05);
+  }
 
   async resume() {
     if (this.ctx.state === "suspended") await this.ctx.resume();
@@ -102,7 +123,7 @@ export class Player {
     }
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(this.ctx.destination);
+    src.connect(this.gain);
     const at = Math.max(this.ctx.currentTime + 0.03, this.next);
     src.start(at);
     this.next = at + buf.duration;

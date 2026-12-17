@@ -19,6 +19,7 @@ import {
   Typography,
   useMediaQuery,
   useTheme,
+  Slider,
 } from "@mui/material";
 import AddCommentOutlinedIcon from "@mui/icons-material/AddCommentOutlined";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
@@ -62,6 +63,9 @@ import { useDictation } from "../../voice/useDictation";
 import { APP_NAME } from "../../../config/brand";
 import { firstNameOf } from "../../../lib/userName";
 import { useLiveVoice } from "../../voice/live/useLiveVoice";
+import VolumeDownIcon from "@mui/icons-material/VolumeDown";
+import VolumeUpIcon from "@mui/icons-material/VolumeUp";
+import HeadphonesIcon from "@mui/icons-material/Headphones";
 import { useVoicePrefs } from "../../voice/voice-prefs";
 
 /** Messages, header and composer share one centred column → their edges line up. */
@@ -1035,6 +1039,28 @@ export default function ChatPage() {
         onMic={live.toggleMic}
         onExit={() => void endLive()}
       >
+        {/* 🔊 volume (the phone's buttons change CALL volume while live voice is on) */}
+        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ position: "relative", px: 4, pb: 1, maxWidth: 420, mx: "auto", width: "100%", color: "rgba(255,255,255,.7)" }}>
+          <VolumeDownIcon fontSize="small" />
+          <Slider
+            aria-label="voice volume"
+            size="small"
+            min={0.3}
+            max={3}
+            step={0.1}
+            value={live.volume}
+            onChange={(_, v) => live.setVolume(v as number)}
+            sx={{ color: "#fff" }}
+          />
+          <VolumeUpIcon fontSize="small" />
+          <IconButton
+            aria-label={live.headphones ? "headphones mode on" : "headphones mode off"}
+            onClick={() => void live.setHeadphones(!live.headphones)}
+            sx={{ color: live.headphones ? "#3fe0ff" : "rgba(255,255,255,.5)" }}
+          >
+            <HeadphonesIcon fontSize="small" />
+          </IconButton>
+        </Stack>
         {live.actions.length > 0 && (
           <Box sx={{ position: "relative", px: 2, pb: 1.5, maxHeight: "34dvh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 1, "& > *": { bgcolor: "background.paper", color: "text.primary", borderRadius: 3 } }}>
             {live.actions.slice(-3).map((a) => (
