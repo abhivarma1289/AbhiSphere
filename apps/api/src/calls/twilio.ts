@@ -10,11 +10,14 @@ export interface TwilioConfig {
   from: string;
 }
 
-/** start a call: Twilio rings `to`, and when answered asks OUR `url` what to do */
+/**
+ * start a call: Twilio rings `to`. `how` = the TwiML itself (inline — works on trial accounts too)
+ * or a URL Twilio asks when answered.
+ */
 export async function placeCall(
   cfg: TwilioConfig,
   to: string,
-  url: string,
+  how: { twiml: string } | { url: string },
 ): Promise<
   { ok: true; sid: string } | { ok: false; code?: number; message: string }
 > {
@@ -29,8 +32,9 @@ export async function placeCall(
       body: new URLSearchParams({
         To: to,
         From: cfg.from,
-        Url: url,
-        Method: 'POST',
+        ...('twiml' in how
+          ? { Twiml: how.twiml }
+          : { Url: how.url, Method: 'POST' }),
       }),
     },
   );

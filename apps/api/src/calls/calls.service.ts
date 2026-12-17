@@ -177,8 +177,11 @@ export class CallsService {
       this.secret,
       2 * 3_600_000,
     );
-    const url = `${this.publicUrl}/calls/twilio/voice?${new URLSearchParams({ t: token })}`;
-    const r = await placeCall(this.twilio, s.phone, url);
+    // the first words go IN the call request (trial accounts can't point a call at our URL);
+    // your answer ("done" / "snooze") comes back to /calls/twilio/gather
+    const r = await placeCall(this.twilio, s.phone, {
+      twiml: await this.answer(token),
+    });
     if (r.ok) {
       this.logger.log(`call placed (${kind})`); // never the number or the text
       return { called: true };
