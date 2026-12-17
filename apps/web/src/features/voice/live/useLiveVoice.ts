@@ -187,7 +187,7 @@ export function useLiveVoice() {
                   said ||
                   (call
                     ? "[The user answered your reminder call. Start now: greet them and tell the reminder.]"
-                    : "[The user just called you by name to start talking. Greet them in a few words and ask how you can help.]"),
+                    : "[The user just said your name to start talking, like saying 'Hey Siri'. Reply ONLY with a short, warm greeting using their first name, for example 'Hey Abhi, how can I help?' — then wait for them to speak.]"),
               },
             ],
           },

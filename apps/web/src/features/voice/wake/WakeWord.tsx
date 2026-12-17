@@ -9,6 +9,7 @@ import { isVoiceBusy, onVoiceBusy } from "../voice-busy";
 import { isAppLocked, onAppLockState } from "../../applock/lock";
 import { useSpeechLang } from "../speech-langs";
 import { wakeMatch } from "./wakeMatch";
+import { playChime } from "../sounds";
 
 /**
  * 👂 "Hey Aura" (or your own name for it) — while AuraOrbit is OPEN on screen.
@@ -57,10 +58,10 @@ export default function WakeWord() {
     const Ctor = Recognition as unknown as { available?: (o: { langs: string[]; processLocally: boolean }) => Promise<string> };
     let backoff = 300;
     let restartTimer: number | undefined;
-    let pending: { rest: string; at: number } | null = null;
     let fireTimer: number | undefined;
 
-    const fire = (rest: string) => {
+    // like Siri / Gemini: "Hey Aura" → chime → Aura greets you → THEN you talk (nothing half-heard is sent)
+    const fire = () => {
       alive = false;
       try {
         rec?.abort();
@@ -68,9 +69,8 @@ export default function WakeWord() {
         /* fine */
       }
       setRunning(false);
-      const q = new URLSearchParams({ voice: "1" });
-      if (rest.trim()) q.set("say", rest.trim().slice(0, 300));
-      navigate(`/dashboard/chat?${q}`);
+      playChime("start"); // "I heard you"
+      navigate("/dashboard/chat?voice=1&wake=1");
     };
 
     const begin = () => {
@@ -89,11 +89,8 @@ export default function WakeWord() {
           setProblem("");
           const m = wakeMatch(res[0].transcript, nameRef.current);
           if (!m) continue;
-          // heard the name → wait for the end of the sentence ("…what's due today?"), max 1.6 s
-          pending = { rest: m.rest, at: Date.now() };
           window.clearTimeout(fireTimer);
-          if (res.isFinal) return fire(m.rest);
-          fireTimer = window.setTimeout(() => pending && fire(pending.rest), 1600);
+          return fire();
         }
       };
       r.onerror = (e) => {

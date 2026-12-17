@@ -448,7 +448,7 @@ export default function ChatPage() {
     const notes = params.get("notes");
     const chatId = params.get("c"); // 🔎 from Search: open that chat
     const ask = params.get("q"); // 🔎 from Search: "Ask the AI" with the words already typed
-    // (?voice=1&say=… → from the wake word: "Hey Aura, what's due today")
+    // (?voice=1&wake=1 → from the wake word "Hey Aura")
     if (!voice && !dictate && !notes && !chatId && !ask) return;
     setParams({}, { replace: true });
     if (notes) {
@@ -461,7 +461,9 @@ export default function ChatPage() {
     }
     if (chatId && /^[a-f0-9]{24}$/.test(chatId)) void openConversation(chatId);
     if (ask) setInput(ask.slice(0, 2000));
-    if (voice) startVoiceMode(params.get("say") ?? undefined);
+    // 👂 from the wake word: give the wake listener a moment to let go of the mic, then Aura greets you
+    if (voice && params.get("wake")) window.setTimeout(() => startVoiceMode(), 450);
+    else if (voice) startVoiceMode(params.get("say") ?? undefined);
     else if (dictate && dictation.supported) dictation.start();
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
