@@ -3,7 +3,7 @@ import { getAuth } from "firebase/auth";
 import { Alert, Box, Button, Chip, Dialog, DialogContent, DialogTitle, Stack, Switch, Typography } from "@mui/material";
 import FingerprintIcon from "@mui/icons-material/Fingerprint";
 import PinPad from "./PinPad";
-import { biometricAvailable, checkPin, getLock, LOCK_EVENT, makePinConfig, registerBiometric, saveLock, verifyBiometric } from "./lock";
+import { biometricAvailable, checkPin, getLock, LOCK_EVENT, makePinConfig, markSeen, registerBiometric, saveLock, verifyBiometric } from "./lock";
 
 const AFTER = [
   [0, "Immediately"],
@@ -19,7 +19,7 @@ export default function AppLockSettings() {
   const [cfg, setCfg] = useState(() => (uid ? getLock(uid) : null));
   const [bio, setBio] = useState(false);
   // dialogs: set a PIN (twice) · prove it's you before turning off / changing
-  const [step, setStep] = useState<null | "new" | "confirm" | "verify-off" | "verify-change">(null);
+  const [step, setStep] = useState<null | "new" | "confirm" | "verify-off" | "verify-change" | "bio">(null);
   const [len, setLen] = useState<4 | 6>(4);
   const [pin, setPin] = useState("");
   const [first, setFirst] = useState("");
@@ -54,8 +54,11 @@ export default function AppLockSettings() {
         setStep("confirm");
       } else if (step === "confirm") {
         if (pin !== first) return wrong("They don't match — try again");
-        saveLock(uid, await makePinConfig(pin, cfg?.afterMs ?? 60_000, cfg?.credentialId));
-        setStep(null);
+        const made = await makePinConfig(pin, cfg?.afterMs ?? 60_000, cfg?.credentialId);
+        saveLock(uid, made);
+        setCfg(made);
+        markSeen(uid); // you just unlocked it yourself
+        setStep(bio && !made.credentialId ? "bio" : null); // 👆 offer fingerprint / face right away
         setPin("");
         setMsg("");
       } else if (cfg && (await checkPin(cfg, pin))) {
@@ -85,14 +88,16 @@ export default function AppLockSettings() {
   }
 
   async function toggleBiometric(on: boolean) {
-    if (!cfg) return;
-    if (!on) return saveLock(uid, { ...cfg, credentialId: undefined });
+    const cur = getLock(uid);
+    if (!cur) return;
+    if (!on) return saveLock(uid, { ...cur, credentialId: undefined });
     const id = await registerBiometric(user?.email ?? "this phone");
-    if (id) saveLock(uid, { ...cfg, credentialId: id });
+    if (id) saveLock(uid, { ...cur, credentialId: id });
+    else setMsg("Fingerprint / face wasn't set up — you can try again with the switch below.");
   }
 
   if (!uid) return null;
-  const title = step === "confirm" ? "Enter it again" : step === "new" ? `Choose a ${len}-digit PIN` : "Enter your current PIN";
+  const title = step === "bio" ? "Unlock with fingerprint / face too?" : step === "confirm" ? "Enter it again" : step === "new" ? `Choose a ${len}-digit PIN` : "Enter your current PIN";
 
   return (
     <Box>
@@ -127,6 +132,11 @@ export default function AppLockSettings() {
             <Typography variant="caption" color="text.secondary">
               This browser can't use your fingerprint — the PIN is used.
             </Typography>
+          )}
+          {!step && msg && (
+            <Alert severity="warning" onClose={() => setMsg("")}>
+              {msg}
+            </Alert>
           )}
           <Box>
             <Typography variant="body2" sx={{ mb: 1 }}>
@@ -165,7 +175,32 @@ export default function AppLockSettings() {
               ))}
             </Stack>
           )}
+          {step === "bio" ? (
+            <Stack spacing={2} alignItems="center" sx={{ textAlign: "center" }}>
+              <FingerprintIcon sx={{ fontSize: 64 }} color="primary" />
+              <Typography variant="body2" color="text.secondary">
+                Open AuraOrbit with your fingerprint or face — quicker than the PIN. The PIN still works as a backup.
+              </Typography>
+              <Stack direction="row" spacing={1}>
+                <Button onClick={() => setStep(null)} sx={{ textTransform: "none" }}>
+                  Not now
+                </Button>
+                <Button
+                  variant="contained"
+                  disableElevation
+                  sx={{ textTransform: "none", borderRadius: 5 }}
+                  onClick={() => {
+                    setStep(null);
+                    void toggleBiometric(true);
+                  }}
+                >
+                  Turn on
+                </Button>
+              </Stack>
+            </Stack>
+          ) : (
           <PinPad value={pin} length={step === "verify-off" || step === "verify-change" ? (cfg?.pinLength ?? 4) : len} onChange={setPin} shake={shake} />
+          )}
           {step === "confirm" && (
             <Typography variant="caption" color="text.secondary" component="p" sx={{ textAlign: "center", mt: 2 }}>
               Forgot your PIN later? Log out and sign in again — that resets App Lock.

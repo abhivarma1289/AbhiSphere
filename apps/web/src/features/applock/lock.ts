@@ -39,6 +39,37 @@ export function saveLock(uid: string, cfg: LockConfig | null) {
   window.dispatchEvent(new Event(LOCK_EVENT));
 }
 
+// ── 🔄 a page refresh isn't "leaving the app" ──
+// While unlocked we note "still here" in THIS tab only (sessionStorage — gone when the tab closes).
+// After a refresh: seen recently → stay unlocked; away longer than "lock after" → locked.
+const seenKey = (uid: string) => `aura.lock.seen.${uid}`;
+const RELOAD_GRACE = 30_000;
+
+export function markSeen(uid: string) {
+  try {
+    sessionStorage.setItem(seenKey(uid), String(Date.now()));
+  } catch {
+    /* blocked → refresh simply locks */
+  }
+}
+
+export function forgetSeen(uid: string) {
+  try {
+    sessionStorage.removeItem(seenKey(uid));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function seenRecently(uid: string, cfg: LockConfig): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(seenKey(uid)));
+    return !!at && Date.now() - at >= 0 && Date.now() - at < Math.max(cfg.afterMs, RELOAD_GRACE);
+  } catch {
+    return false;
+  }
+}
+
 const b64 = (buf: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(buf as ArrayBuffer)));
 const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const b64url = (buf: ArrayBuffer) => b64(buf).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

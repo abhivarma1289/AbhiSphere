@@ -4,7 +4,7 @@ import FingerprintIcon from "@mui/icons-material/Fingerprint";
 import { getAuth, signOut } from "firebase/auth";
 import BrandLogo from "../../components/BrandLogo";
 import PinPad from "./PinPad";
-import { afterFailure, checkPin, getLock, LOCK_EVENT, saveLock, verifyBiometric, type LockConfig } from "./lock";
+import { afterFailure, checkPin, getLock, LOCK_EVENT, saveLock, verifyBiometric, type LockConfig, markSeen, forgetSeen, seenRecently, biometricAvailable } from "./lock";
 
 /**
  * 🔒 The lock screen. Covers the whole app when:
@@ -14,7 +14,11 @@ import { afterFailure, checkPin, getLock, LOCK_EVENT, saveLock, verifyBiometric,
  */
 export default function AppLockGate({ uid }: { uid: string }) {
   const [cfg, setCfg] = useState<LockConfig | null>(() => getLock(uid));
-  const [locked, setLocked] = useState(() => !!getLock(uid));
+  const [locked, setLocked] = useState(() => {
+    const c = getLock(uid);
+    return !!c && !seenRecently(uid, c); // 🔄 a refresh while you're using it doesn't lock
+  });
+  const [bioHere, setBioHere] = useState(false);
   const [pin, setPin] = useState("");
   const [shake, setShake] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -38,9 +42,13 @@ export default function AppLockGate({ uid }: { uid: string }) {
     const onVis = () => {
       const c = getLock(uid);
       if (!c) return;
-      if (document.visibilityState === "hidden") hiddenAt.current = Date.now();
+      if (document.visibilityState === "hidden") {
+        hiddenAt.current = Date.now();
+        if (!lockedRef.current) markSeen(uid); // the moment you left
+      }
       else if (hiddenAt.current !== null && Date.now() - hiddenAt.current >= c.afterMs) {
         asked.current = false;
+        forgetSeen(uid);
         setPin("");
         setLocked(true);
       }
@@ -48,6 +56,25 @@ export default function AppLockGate({ uid }: { uid: string }) {
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [uid]);
+
+  // 🔄 "still here" while unlocked + visible (so a refresh doesn't lock)
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
+  useEffect(() => {
+    if (locked || !getLock(uid)) return;
+    markSeen(uid);
+    const t = window.setInterval(() => document.visibilityState === "visible" && markSeen(uid), 10_000);
+    const bye = () => markSeen(uid);
+    window.addEventListener("pagehide", bye);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener("pagehide", bye);
+    };
+  }, [locked, uid]);
+
+  useEffect(() => {
+    void biometricAvailable().then(setBioHere);
+  }, []);
 
   // nothing underneath can scroll / be tapped while locked
   useEffect(() => {
@@ -139,14 +166,28 @@ export default function AppLockGate({ uid }: { uid: string }) {
         </Typography>
       </Stack>
 
+      {cfg.credentialId ? (
+        <Button
+          size="large"
+          variant="contained"
+          disableElevation
+          startIcon={<FingerprintIcon sx={{ fontSize: "30px !important" }} />}
+          onClick={() => void tryBiometric()}
+          sx={{ textTransform: "none", borderRadius: 6, px: 3, py: 1.25, fontSize: 16 }}
+        >
+          Unlock with fingerprint / face
+        </Button>
+      ) : (
+        bioHere && (
+          <Typography variant="caption" color="text.secondary" sx={{ textAlign: "center", maxWidth: 300 }}>
+            👆 Tip: turn on fingerprint / face in Profile → App Lock to skip the PIN.
+          </Typography>
+        )
+      )}
+
       <PinPad value={pin} length={cfg.pinLength} onChange={setPin} disabled={waitS > 0} shake={shake} />
 
       <Stack direction="row" spacing={1}>
-        {cfg.credentialId && (
-          <Button startIcon={<FingerprintIcon />} onClick={() => void tryBiometric()} sx={{ textTransform: "none", borderRadius: 5 }} variant="outlined">
-            Use fingerprint
-          </Button>
-        )}
         <Button onClick={() => setAskForgot(true)} sx={{ textTransform: "none" }} color="inherit">
           Forgot PIN?
         </Button>
