@@ -8,9 +8,11 @@ import "./global.css"; // optional plain CSS file for small tweaks
 import { AppThemeProvider } from "./theme/ThemeProvider";
 import { initMotion } from "./lib/motion";
 import { registerServiceWorker } from "./features/notifications/push";
+import { watchForNewVersion } from "./lib/staleVersion";
 
 initMotion(); // <html data-motion="full|reduced"> — one switch for every animation
 registerServiceWorker(); // 🔔 reminder notifications (Wave 5)
+watchForNewVersion(); // 🔄 opened before a deploy? reload once instead of "couldn't load module"
 
 const cache = createEmotionCache();
 

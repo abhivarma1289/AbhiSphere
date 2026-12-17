@@ -6,6 +6,7 @@ import { getVoicePrefs, setVoicePrefs, type Tone } from "../voice-prefs";
 import { liveTool, saveLiveTranscript, startLive, type CallKind, type LiveVoiceName } from "./api";
 import { Player, startMic, type Mic } from "./audio";
 import { setVoiceBusy } from "../voice-busy";
+import { isStaleChunkError, reloadForNewVersion } from "../../../lib/staleVersion";
 
 /** your tone setting → a Gemini voice */
 const VOICE_FOR: Record<Tone, LiveVoiceName> = { deeper: "Charon", natural: "Zephyr", brighter: "Kore" };
@@ -109,7 +110,14 @@ export function useLiveVoice() {
       convo.current = pass.conversationId;
       setConversationId(pass.conversationId);
 
-      const { GoogleGenAI, Modality } = await import("@google/genai"); // loaded only when you use live voice
+      let sdk: typeof import("@google/genai");
+      try {
+        sdk = await import("@google/genai"); // loaded only when you use live voice
+      } catch (e) {
+        if (isStaleChunkError(e) && reloadForNewVersion()) throw new Error("Updating the app…");
+        throw e;
+      }
+      const { GoogleGenAI, Modality } = sdk;
       const ai = new GoogleGenAI({ apiKey: pass.token, httpOptions: { apiVersion: "v1beta" } });
       const s = await ai.live.connect({
         model: pass.model,
