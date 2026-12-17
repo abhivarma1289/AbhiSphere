@@ -74,7 +74,7 @@ export default function GlobalVoice() {
   const pending = live.actions.filter((a) => a.status !== "cancelled").slice(-1);
   // 🛟 live voice not available (Google's free live limit, connection…) → one tap to the standard voice mode
   const limited = /free voice limit|quota/i.test(live.note);
-  async function useStandard() {
+  async function openStandard() {
     await live.stop();
     navigate("/dashboard/chat?voice=standard");
   }
@@ -120,7 +120,7 @@ export default function GlobalVoice() {
                 fullWidth
                 variant="contained"
                 disableElevation
-                onClick={() => void useStandard()}
+                onClick={() => void openStandard()}
                 sx={{ mb: 1, borderRadius: 5, textTransform: "none", bgcolor: "#fff", color: "#111", "&:hover": { bgcolor: "#eee" } }}
               >
                 🎙️ Use standard voice instead
