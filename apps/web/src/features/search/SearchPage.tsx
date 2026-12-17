@@ -10,6 +10,8 @@ import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import HandshakeOutlinedIcon from "@mui/icons-material/HandshakeOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
+import FolderSharedOutlinedIcon from "@mui/icons-material/FolderSharedOutlined";
+import { folderEmoji } from "../vault/folders";
 import { usePageHeader } from "../../layouts/header";
 import { useSmoothNavigate } from "../../lib/useSmoothNavigate";
 import { money } from "../expenses/types";
@@ -68,7 +70,7 @@ function Group({ title, count, children }: { title: string; count: number; child
 
 /**
  * 🔎 N5 — search EVERYTHING from one box: notes, tasks, documents, voice notes (smart search, finds meaning),
- * expenses, lend & borrow, and your past AI chats. Tap a result to open it.
+ * expenses, lend & borrow, vault documents and your past AI chats. Tap a result to open it.
  */
 export default function SearchPage() {
   const navigate = useSmoothNavigate();
@@ -116,7 +118,8 @@ export default function SearchPage() {
     navigate(path);
   }
 
-  const total = results ? results.notes.length + results.expenses.length + results.debts.length + results.chats.length : 0;
+  const docs = results?.documents ?? [];
+  const total = results ? results.notes.length + results.expenses.length + results.debts.length + results.chats.length + docs.length : 0;
 
   return (
     <Box sx={{ maxWidth: 720, mx: "auto", pb: 6 }}>
@@ -126,7 +129,7 @@ export default function SearchPage() {
           <InputBase
             autoFocus
             fullWidth
-            placeholder="Search notes, tasks, expenses, people, chats…"
+            placeholder="Search notes, tasks, expenses, people, documents…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             inputProps={{ maxLength: 120, "aria-label": "search everything", enterKeyHint: "search" }}
@@ -193,6 +196,17 @@ export default function SearchPage() {
                   const d = new Date(e.date);
                   open(`/dashboard/expenses?month=${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
                 }}
+              />
+            ))}
+          </Group>
+          <Group title="Documents" count={docs.length}>
+            {docs.map((d) => (
+              <Row
+                key={d._id}
+                icon={FolderSharedOutlinedIcon}
+                title={`${folderEmoji(d.folder)} ${d.title}`}
+                sub={[d.folder, d.matched.length ? `matched ${d.matched.join(", ")}` : ""].filter(Boolean).join(" · ")}
+                onClick={() => open(`/dashboard/vault/${d._id}`)}
               />
             ))}
           </Group>

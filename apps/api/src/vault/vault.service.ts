@@ -20,6 +20,7 @@ import {
 } from './dto/vault.dto';
 import { masterKeyFrom, open, openText, seal, sealText } from './vault-crypto';
 import { nextExpiryRemind } from '../reminders/next-remind';
+import { queryWords } from '../common/text-search';
 
 export const MAX_VAULT_FILE = 10 * 1024 * 1024;
 const TYPES: Record<string, string> = {
@@ -171,6 +172,69 @@ export class VaultService {
       { $set: { folder: 'Other' } },
     );
     return { customFolders: folders, moved: moved.modifiedCount };
+  }
+
+  /**
+   * 🔎 for the app-wide search: title, folder, file names, number, notes.
+   * Number + notes are encrypted, so they're opened in memory here (your docs only) —
+   * the result says WHAT matched, never the secret itself.
+   */
+  async search(userId: string, q: string, limit = 6) {
+    if (!this.master) return [];
+    const words = queryWords(q).map((w) => w.toLowerCase());
+    if (!words.length) return [];
+    const compact = (s: string) => s.toLowerCase().replace(/[\s-]/g, '');
+    const docs = await this.model
+      .find({ userId })
+      .select('title folder files.name secret expiresAt updatedAt')
+      .sort({ updatedAt: -1 })
+      .limit(500)
+      .lean();
+    const out: {
+      _id: string;
+      title: string;
+      folder: string;
+      matched: string[];
+      expiresAt?: Date;
+    }[] = [];
+    for (const d of docs) {
+      let number = '';
+      let notes = '';
+      if (d.secret) {
+        try {
+          ({ number = '', notes = '' } = JSON.parse(
+            openText(this.key(), d.secret),
+          ) as { number?: string; notes?: string });
+        } catch {
+          /* unreadable → title / files only */
+        }
+      }
+      const fields: [string, string][] = [
+        ['title', d.title],
+        ['folder', d.folder],
+        ...d.files.map((f): [string, string] => [`file: ${f.name}`, f.name]),
+        ['notes', notes],
+      ];
+      // a word matches the number with or without spaces / dashes ("1234 5678" ↔ "12345678")
+      const hit = (w: string, label: string, text: string) =>
+        label === 'number'
+          ? !!number && compact(number).includes(compact(w))
+          : text.toLowerCase().includes(w);
+      fields.push(['number', number]);
+      if (!words.every((w) => fields.some(([l, t]) => hit(w, l, t)))) continue;
+      const matched = fields
+        .filter(([l, t]) => l !== 'title' && words.some((w) => hit(w, l, t)))
+        .map(([l]) => l);
+      out.push({
+        _id: String(d._id),
+        title: d.title,
+        folder: d.folder,
+        matched,
+        expiresAt: d.expiresAt,
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
   }
 
   /** counts per folder + what expires in the next 60 days */

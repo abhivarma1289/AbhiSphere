@@ -3,10 +3,11 @@ import { NotesService } from '../notes/notes.service';
 import { ExpensesService } from '../expenses/expenses.service';
 import { DebtsService } from '../debts/debts.service';
 import { ConversationsService } from '../conversations/conversations.service';
+import { VaultService } from '../vault/vault.service';
 
 /**
  * 🔎 N5 — ONE search over everything I keep: notes / tasks / documents / voice notes (smart search),
- * expenses, lend & borrow, and past AI chats (plain word search, in my own database).
+ * expenses, lend & borrow, past AI chats, and vault documents (plain word search, in my own database).
  * Every part runs at the same time; one part failing (e.g. the AI for notes is busy) never hides the others.
  */
 @Injectable()
@@ -18,6 +19,7 @@ export class SearchService {
     private readonly expenses: ExpensesService,
     private readonly debts: DebtsService,
     private readonly chats: ConversationsService,
+    private readonly vault: VaultService,
   ) {}
 
   async everything(userId: string, q: string, limit = 6) {
@@ -28,7 +30,7 @@ export class SearchService {
         );
         return empty;
       });
-    const [notes, expenses, debts, chats] = await Promise.all([
+    const [notes, expenses, debts, chats, documents] = await Promise.all([
       safe(
         'notes',
         this.notes.search(userId, q, limit).then((r) => r.items),
@@ -37,6 +39,7 @@ export class SearchService {
       safe('expenses', this.expenses.search(userId, q, limit), []),
       safe('debts', this.debts.search(userId, q, limit), []),
       safe('chats', this.chats.search(userId, q, limit), []),
+      safe('vault', this.vault.search(userId, q, limit), []), // 🗂️ secrets never in the result
     ]);
     return {
       notes: notes.map((n) => ({
@@ -75,6 +78,7 @@ export class SearchService {
         dueAt: d.dueAt,
       })),
       chats,
+      documents,
     };
   }
 }

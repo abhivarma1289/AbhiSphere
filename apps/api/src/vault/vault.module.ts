@@ -18,5 +18,6 @@ import { VaultController } from './vault.controller';
   ],
   controllers: [VaultController],
   providers: [VaultService],
+  exports: [VaultService], // the app-wide search
 })
 export class VaultModule {}
