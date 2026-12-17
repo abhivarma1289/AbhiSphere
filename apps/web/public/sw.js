@@ -29,7 +29,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(p.title || "AuraOrbit", {
       body: p.body || "",
       icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      badge: "/badge-96.png", // status-bar icon: white logo on transparent (Android draws only the shape)
       tag: p.tag,
       renotify: !!p.tag, // a repeat of the same reminder still buzzes
       requireInteraction: !!p.token || !!p.call, // reminders stay until you act on them
