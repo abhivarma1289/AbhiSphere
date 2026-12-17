@@ -35,11 +35,13 @@ export default function GlobalVoice() {
 
   useEffect(
     () =>
-      onLaunchLiveVoice(() => {
+      onLaunchLiveVoice(({ fromWakeWord }) => {
         setSaved(null);
         setError("");
-        // a moment for the wake listener to let go of the mic, then Aura greets you
-        window.setTimeout(() => void startRef.current(true).catch((e: Error) => setError(e.message)), 450);
+        const go = () => void startRef.current(true).catch((e: Error) => setError(e.message));
+        // wake word: a moment for its listener to let go of the mic · button: right away (inside the tap)
+        if (fromWakeWord) window.setTimeout(go, 450);
+        else go();
       }),
     [],
   );

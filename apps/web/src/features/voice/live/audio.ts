@@ -53,7 +53,8 @@ export interface Mic {
  */
 export async function startMic(onChunk: (b64: string, level: number) => void, echoCancel = true): Promise<Mic> {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: echoCancel, noiseSuppression: echoCancel, autoGainControl: true, channelCount: 1 },
+    // noise suppression OFF: it treats a voice from across the room as noise; echo cancelling + auto-gain stay on
+    audio: { echoCancellation: echoCancel, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
   });
   const ctx = new AudioContext();
   const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));

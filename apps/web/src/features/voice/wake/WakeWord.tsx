@@ -71,7 +71,7 @@ export default function WakeWord() {
       }
       setRunning(false);
       playChime("start"); // "I heard you"
-      launchLiveVoice(); // ✨ opens over the current screen (no page change)
+      launchLiveVoice({ fromWakeWord: true }); // ✨ opens over the current screen (no page change)
     };
 
     const begin = () => {

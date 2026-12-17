@@ -31,6 +31,7 @@ import type { Note } from "../notes/types";
 import VoiceRecorder from "../notes/components/VoiceRecorder";
 import { APP_NAME } from "../../config/brand";
 import { firstNameOf } from "../../lib/userName";
+import { launchLiveVoice } from "../voice/live/voice-launcher";
 import TaskSuggestions from "../notes/components/TaskSuggestions";
 import { extractTasks, type FoundTask } from "../notes/api";
 
@@ -217,7 +218,7 @@ export default function HomePage() {
         </IconButton>
         <IconButton
           aria-label="voice conversation"
-          onClick={() => navigate("/dashboard/chat?voice=1")}
+          onClick={() => launchLiveVoice()} // ✨ Siri-style, right here — no page change
           sx={{ width: 44, height: 44, bgcolor: "text.primary", color: "background.default", "&:hover": { bgcolor: "text.secondary" } }}
         >
           <GraphicEqIcon />

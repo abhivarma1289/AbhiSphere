@@ -68,6 +68,7 @@ import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import HeadphonesIcon from "@mui/icons-material/Headphones";
 import { useVoicePrefs } from "../../voice/voice-prefs";
 import { setVoiceBusy } from "../../voice/voice-busy";
+import { launchLiveVoice } from "../../voice/live/voice-launcher";
 
 /** Messages, header and composer share one centred column → their edges line up. */
 const COLUMN = 800;
@@ -378,6 +379,11 @@ export default function ChatPage() {
     return () => setVoiceBusy("classic", false);
   }, [voiceMode]);
   function startVoiceMode(firstWords?: string) {
+    // ✨ the same Siri-style panel as everywhere (over this chat, no full-screen switch)
+    if (live.supported && !firstWords) {
+      launchLiveVoice();
+      return;
+    }
     if (live.supported) {
       void live.start(useNotes, firstWords).catch((e: Error) => {
         setError(`Live voice isn't available right now (${e.message}) — using the classic voice mode.`);
