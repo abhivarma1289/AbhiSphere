@@ -29,6 +29,9 @@ export default function GlobalVoice() {
   const navigate = useNavigate();
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const busy = useRef(false);
+  const activeRef = useRef(live.active);
+  activeRef.current = live.active;
   const startRef = useRef(live.start);
   startRef.current = live.start;
   const name = prefs.assistantName?.trim() || "Aura";
@@ -36,6 +39,9 @@ export default function GlobalVoice() {
   useEffect(
     () =>
       onLaunchLiveVoice(({ fromWakeWord }) => {
+        if (busy.current || activeRef.current) return; // already starting / talking → no second session
+        busy.current = true;
+        window.setTimeout(() => (busy.current = false), 4000);
         setSaved(null);
         setError("");
         const go = () => void startRef.current(true).catch((e: Error) => setError(e.message));

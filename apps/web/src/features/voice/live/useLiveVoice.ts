@@ -177,7 +177,17 @@ export function useLiveVoice() {
           },
           onerror: () => setNote("Connection problem — tap the mic to try again."),
           onclose: (e) => {
-            if (open.current) void cleanup(e.reason ? `Voice session ended (${e.reason.slice(0, 80)})` : "Voice session ended — tap the mic to talk again.");
+            if (!open.current) return;
+            const why = e.reason ?? "";
+            // 🧮 Google's free tier allows only a few live voice sessions at a time / per day
+            const quota = /quota|exhaust|rate limit|429|too many/i.test(why);
+            void cleanup(
+              quota
+                ? "Google's free voice limit is used up for now — try again in a few minutes. (A paid Gemini plan removes this.)"
+                : why
+                  ? `Voice session ended (${why.slice(0, 80)})`
+                  : "Voice session ended — tap the mic to talk again.",
+            );
           },
         },
       });
