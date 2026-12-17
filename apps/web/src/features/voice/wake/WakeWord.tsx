@@ -125,14 +125,36 @@ export default function WakeWord() {
         restartTimer = window.setTimeout(begin, 1000);
       }
     };
-    void (Ctor.available?.({ langs: [lang], processLocally: true }) ?? Promise.resolve("unavailable"))
-      .then((a) => {
-        local = a === "available";
-      })
-      .catch(() => {})
-      .finally(begin);
+    // ask Chrome (newer versions) if this language runs on the phone — but never let that question block listening
+    let started = false;
+    const go = () => {
+      if (started) return;
+      started = true;
+      begin();
+    };
+    const guard = window.setTimeout(go, 1200);
+    try {
+      const q = Ctor.available?.({ langs: [lang], processLocally: true });
+      if (q && typeof q.then === "function")
+        q.then((a) => {
+          local = a === "available";
+        })
+          .catch(() => {})
+          .finally(() => {
+            window.clearTimeout(guard);
+            go();
+          });
+      else {
+        window.clearTimeout(guard);
+        go();
+      }
+    } catch {
+      window.clearTimeout(guard);
+      go();
+    }
     return () => {
       alive = false;
+      window.clearTimeout(guard);
       window.clearTimeout(restartTimer);
       window.clearTimeout(fireTimer);
       try {
