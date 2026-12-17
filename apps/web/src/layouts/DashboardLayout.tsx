@@ -188,17 +188,20 @@ export default function DashboardLayout() {
   const swipeTimer = useRef<number | undefined>(undefined); // spring-back / finish timers (cancelled by a new touch)
   const sliding = useRef(false); // a finished swipe is sliding home → ignore touches for that moment
   const swipeNav = useRef(false); // the next route change came from a swipe → swap in the same frame
-  const [instant, setInstant] = useState(false); // no fade-in for a tab you swiped to (the peek already showed it)
+  // the tab you SWIPED to never fades in (turning the fade back on later would replay it on the visible page)
+  const [swipedTo, setSwipedTo] = useState<string | null>(null);
+  const instant = swipedTo === pathname;
 
   // 🧩 the swiped-to tab is now rendered → put the page back + drop the peek in the SAME frame (no flash)
   useLayoutEffect(() => {
-    if (!swipeNav.current) return;
+    if (!swipeNav.current) {
+      if (swipedTo && swipedTo !== pathname) setSwipedTo(null); // went somewhere by tapping → normal fade-ins again
+      return;
+    }
     swipeNav.current = false;
     paint(0, false);
     setPeek(null);
     sliding.current = false;
-    const t = window.setTimeout(() => setInstant(false), 900);
-    return () => window.clearTimeout(t);
   }, [pathname]);
 
   /** move the page + the peeking tab together (straight on the elements — no re-render per finger move) */
@@ -266,7 +269,7 @@ export default function DashboardLayout() {
       swipeTimer.current = window.setTimeout(() => {
         // …the peek now covers the screen; switch tabs — the layout effect swaps page + peek in one frame
         swipeNav.current = true;
-        setInstant(true);
+        setSwipedTo(next);
         navigate(next, { viewTransition: false });
         window.setTimeout(() => (sliding.current = false), 600); // safety: never stay stuck
       }, 260);
