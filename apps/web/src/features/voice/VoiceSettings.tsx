@@ -64,6 +64,17 @@ export default function VoiceSettings({ lang }: { lang: string }) {
 
   return (
     <Stack spacing={2.5} sx={{ mt: 2.5 }}>
+      {/* 🏷️ your name for the assistant — it introduces itself with it ("Hey Aura") */}
+      <TextField
+        fullWidth
+        size="small"
+        label="Assistant's name"
+        value={prefs.assistantName}
+        onChange={(e) => setPrefs({ assistantName: e.target.value.replace(/[^\p{L}\p{M} '-]/gu, "").slice(0, 20) })}
+        onBlur={() => !prefs.assistantName.trim() && setPrefs({ assistantName: "Aura" })}
+        helperText={`Call it "${prefs.assistantName.trim() || "Aura"}" or "Hey ${prefs.assistantName.trim() || "Aura"}" in live voice`}
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
       {/* which voice */}
       <TextField
         select

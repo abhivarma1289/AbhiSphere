@@ -46,6 +46,12 @@ type Props = {
   onOrb: () => void; // talk / send now / interrupt
   onMic: () => void; // pause ↔ listen
   onExit: () => void;
+  /** 🎙️ live voice: captions stream in (no "previous sentence"), the pill says Live */
+  live?: boolean;
+  /** the assistant's name ("Aura") */
+  name?: string;
+  /** e.g. Save / Cancel cards, above the buttons */
+  children?: React.ReactNode;
 };
 
 const glass = {
@@ -62,7 +68,7 @@ const glass = {
  * 🎧 Full-screen voice conversation — clean, dark, one glowing sphere.
  * Warm sphere = you're talking · cool sphere = the AI is talking.
  */
-export default function VoiceScreen({ open, phase, heard, aiCaption, note, talking, useNotes, offer, onOrb, onMic, onExit }: Props) {
+export default function VoiceScreen({ open, phase, heard, aiCaption, note, talking, useNotes, offer, onOrb, onMic, onExit, live, name, children }: Props) {
   useBackButton(open, onExit); // 📱 phone Back = end
   const p = PALETTE[phase];
   // your voice coming in → the sphere swells and moves faster (so you SEE it's hearing you)
@@ -77,13 +83,14 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, talki
       lastCaption.current = "";
       return;
     }
+    if (live) return; // live captions grow in place
     if (aiCaption && aiCaption !== lastCaption.current) {
       setPrevCaption(lastCaption.current);
       lastCaption.current = aiCaption;
     }
-  }, [aiCaption, phase]);
+  }, [aiCaption, phase, live]);
 
-  const who = phase === "listening" ? "You" : phase === "speaking" ? APP_NAME : "";
+  const who = phase === "listening" ? "You" : phase === "speaking" ? name || APP_NAME : "";
   const fade = "background-color 1s ease, background 1s ease, box-shadow 1s ease";
 
   return (
@@ -122,7 +129,7 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, talki
           }}
         >
           <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: p.c1, boxShadow: `0 0 10px ${p.c1}`, transition: fade }} />
-          <Typography sx={{ fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,.85)" }}>{PILL[phase]}</Typography>
+          <Typography sx={{ fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,.85)" }}>{live && phase !== "idle" ? `Live · ${PILL[phase]}` : PILL[phase]}</Typography>
         </Stack>
         {useNotes && (
           <Typography sx={{ fontSize: 11, color: "rgba(255,255,255,.45)", letterSpacing: 0.3 }}>
@@ -254,6 +261,8 @@ export default function VoiceScreen({ open, phase, heard, aiCaption, note, talki
           </Button>
         </Box>
       )}
+
+      {children}
 
       {/* controls */}
       <Stack direction="row" justifyContent="center" spacing={3.5} sx={{ position: "relative", pt: 1, pb: "calc(40px + env(safe-area-inset-bottom))" }}>

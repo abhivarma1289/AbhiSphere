@@ -8,10 +8,11 @@ import { useEffect, useState } from "react";
  *   sounds:    soft chimes for listening / sending (on by default)
  */
 export type Tone = "deeper" | "natural" | "brighter";
-export type VoicePrefs = { voiceName: string; tone: Tone; rate: number; sounds: boolean };
+/** assistantName: what you call the assistant — "Hey Aura" (your own name for it if you like) */
+export type VoicePrefs = { voiceName: string; tone: Tone; rate: number; sounds: boolean; assistantName: string };
 
 const KEY = "aura.voicePrefs";
-const DEFAULTS: VoicePrefs = { voiceName: "", tone: "natural", rate: 1, sounds: true };
+const DEFAULTS: VoicePrefs = { voiceName: "", tone: "natural", rate: 1, sounds: true, assistantName: "Aura" };
 const listeners = new Set<() => void>();
 
 export const TONE_PITCH: Record<Tone, number> = { deeper: 0.8, natural: 1, brighter: 1.25 };

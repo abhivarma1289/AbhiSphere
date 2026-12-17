@@ -6,6 +6,8 @@ import { ExpensesModule } from '../expenses/expenses.module';
 import { DebtsModule } from '../debts/debts.module';
 import { ConversationsController } from './conversations.controller';
 import { ConversationsService } from './conversations.service';
+import { LiveVoiceController } from './live-voice.controller';
+import { LiveVoiceService } from './live-voice.service';
 import {
   Conversation,
   ConversationSchema,
@@ -21,8 +23,8 @@ import {
     ExpensesModule,
     DebtsModule, // "who owes me?" + "took 6k from Jagadesh" // spending questions + "spent 250 on lunch"
   ],
-  controllers: [ConversationsController],
-  providers: [ConversationsService],
+  controllers: [ConversationsController, LiveVoiceController],
+  providers: [ConversationsService, LiveVoiceService], // 🎙️ live voice (Wave 6)
   exports: [ConversationsService], // 🔎 app-wide search (N5)
 })
 export class ConversationsModule {}

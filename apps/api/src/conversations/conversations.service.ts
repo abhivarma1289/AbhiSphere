@@ -72,7 +72,7 @@ const SYSTEM_PROMPT =
  * "The user's name is Abhi…" — first name only, cleaned (it goes into the PROMPT, so no newlines,
  * no instructions smuggled in through a display name), and used naturally, not in every message.
  */
-function nameLine(name?: string): string {
+export function nameLine(name?: string): string {
   const first = (name ?? '')
     .replace(/[^\p{L}\p{M}' -]/gu, '') // letters (any language), spaces, ' and - only
     .trim()
@@ -84,7 +84,7 @@ function nameLine(name?: string): string {
 }
 
 /** The AI doesn't know what day it is — tell it, so "today / this week / overdue" make sense. */
-function todayLine(): string {
+export function todayLine(): string {
   const now = new Date().toLocaleString('en-IN', {
     weekday: 'long',
     day: 'numeric',

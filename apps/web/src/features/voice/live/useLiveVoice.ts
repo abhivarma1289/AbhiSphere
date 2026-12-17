@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Session } from "@google/genai";
+import { decideAction, type ChatAction } from "../../chat/api";
+import type { VoicePhase } from "../../chat/components/VoiceScreen";
+import { getVoicePrefs, type Tone } from "../voice-prefs";
+import { liveTool, saveLiveTranscript, startLive, type LiveVoiceName } from "./api";
+import { Player, startMic, type Mic } from "./audio";
+
+/** your tone setting → a Gemini voice */
+const VOICE_FOR: Record<Tone, LiveVoiceName> = { deeper: "Charon", natural: "Zephyr", brighter: "Kore" };
+
+type Turn = { role: "user" | "assistant"; text: string };
+
+/**
+ * 🎙️ Live voice (Wave 6) — talk naturally, interrupt any time, the AI answers in a real voice.
+ * The mic streams to Gemini Live with a short-lived pass from our server; tools run on OUR server.
+ */
+export function useLiveVoice() {
+  const [active, setActive] = useState(false);
+  const [phase, setPhase] = useState<VoicePhase>("idle");
+  const [heard, setHeard] = useState("");
+  const [caption, setCaption] = useState("");
+  const [note, setNote] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [talking, setTalking] = useState(false);
+  const [actions, setActions] = useState<ChatAction[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+
+  const session = useRef<Session | null>(null);
+  const mic = useRef<Mic | null>(null);
+  const player = useRef<Player | null>(null);
+  const convo = useRef<string | null>(null);
+  const turns = useRef<Turn[]>([]);
+  const userText = useRef("");
+  const aiText = useRef("");
+  const toolsBusy = useRef(0);
+  const mutedRef = useRef(false);
+  const open = useRef(false);
+  const ticker = useRef<number | null>(null);
+
+  const flush = () => {
+    if (userText.current.trim()) turns.current.push({ role: "user", text: userText.current.trim() });
+    if (aiText.current.trim()) turns.current.push({ role: "assistant", text: aiText.current.trim() });
+    userText.current = "";
+    aiText.current = "";
+  };
+
+  /** stop everything; save what was said. `why` = shown on screen (call dropped etc.) */
+  const cleanup = useCallback(async (why?: string): Promise<boolean> => {
+    open.current = false;
+    if (ticker.current) window.clearInterval(ticker.current);
+    ticker.current = null;
+    mic.current?.stop();
+    mic.current = null;
+    player.current?.close();
+    player.current = null;
+    const s = session.current;
+    session.current = null;
+    try {
+      s?.close();
+    } catch {
+      /* already closed */
+    }
+    flush();
+    const id = convo.current;
+    const said = turns.current;
+    turns.current = [];
+    setPhase("idle");
+    setTalking(false);
+    if (why) setNote(why);
+    if (!id) return false;
+    convo.current = null;
+    // the chat keeps the conversation (an empty talk leaves no chat behind)
+    const r = await saveLiveTranscript(id, said).catch(() => null);
+    return !!r && !r.deleted;
+  }, []);
+
+  const notesRef = useRef(true);
+  const start = useCallback(async (useNotes?: boolean) => {
+    if (useNotes !== undefined) notesRef.current = useNotes;
+    if (open.current) return;
+    setActive(true);
+    setNote("");
+    setHeard("");
+    setCaption("");
+    setActions([]);
+    setMuted(false);
+    mutedRef.current = false;
+    setPhase("thinking");
+    open.current = true;
+    try {
+      const prefs = getVoicePrefs();
+      const p = new Player();
+      player.current = p;
+      await p.resume(); // must happen inside the tap
+      const pass = await startLive({ voice: VOICE_FOR[prefs.tone] ?? "Zephyr", useNotes: notesRef.current, assistantName: prefs.assistantName || "Aura" });
+      convo.current = pass.conversationId;
+      setConversationId(pass.conversationId);
+
+      const { GoogleGenAI, Modality } = await import("@google/genai"); // loaded only when you use live voice
+      const ai = new GoogleGenAI({ apiKey: pass.token, httpOptions: { apiVersion: "v1beta" } });
+      const s = await ai.live.connect({
+        model: pass.model,
+        config: { responseModalities: [Modality.AUDIO] }, // the real settings are locked into the pass
+        callbacks: {
+          onmessage: (m) => {
+            const sc = m.serverContent;
+            if (sc?.interrupted) {
+              player.current?.stop(); // you talked over it → it stops at once
+              if (aiText.current.trim()) turns.current.push({ role: "assistant", text: `${aiText.current.trim()}…` });
+              aiText.current = "";
+            }
+            if (sc?.inputTranscription?.text) {
+              userText.current += sc.inputTranscription.text;
+              setHeard(userText.current.trim());
+            }
+            for (const part of sc?.modelTurn?.parts ?? []) {
+              if (part.inlineData?.data) {
+                if (userText.current.trim()) {
+                  turns.current.push({ role: "user", text: userText.current.trim() });
+                  userText.current = "";
+                }
+                player.current?.play(part.inlineData.data);
+              }
+            }
+            if (sc?.outputTranscription?.text) {
+              aiText.current += sc.outputTranscription.text;
+              setCaption(aiText.current.trim().slice(-220));
+            }
+            if (sc?.turnComplete) {
+              flush();
+              setHeard("");
+            }
+            if (m.goAway) setNote("This voice session ends in a moment — tap the mic to start a new one.");
+            for (const fc of m.toolCall?.functionCalls ?? []) {
+              toolsBusy.current++;
+              const id = convo.current;
+              void (async () => {
+                let response: Record<string, unknown>;
+                try {
+                  const r = await liveTool(id!, fc.name ?? "", (fc.args ?? {}) as Record<string, unknown>);
+                  if (r.action) setActions((cur) => [...cur, r.action!]);
+                  if (r.decided)
+                    setActions((cur) => cur.map((a) => (a.id === r.decided!.id ? { ...a, status: r.decided!.status, resultNoteId: r.decided!.noteId } : a)));
+                  response = { result: r.result };
+                } catch (e) {
+                  response = { error: e instanceof Error ? e.message : "Tool failed" };
+                } finally {
+                  toolsBusy.current--;
+                }
+                session.current?.sendToolResponse({ functionResponses: [{ id: fc.id, name: fc.name, response }] });
+              })();
+            }
+          },
+          onerror: () => setNote("Connection problem — tap the mic to try again."),
+          onclose: (e) => {
+            if (open.current) void cleanup(e.reason ? `Voice session ended (${e.reason.slice(0, 80)})` : "Voice session ended — tap the mic to talk again.");
+          },
+        },
+      });
+      session.current = s;
+
+      mic.current = await startMic((b64, level) => {
+        setTalking(level > 0.08);
+        if (!mutedRef.current && session.current) session.current.sendRealtimeInput({ audio: { data: b64, mimeType: "audio/pcm;rate=16000" } });
+      });
+
+      // the sphere follows what's happening
+      ticker.current = window.setInterval(() => {
+        setPhase(mutedRef.current ? "idle" : player.current?.playing ? "speaking" : toolsBusy.current ? "thinking" : "listening");
+      }, 120);
+    } catch (e) {
+      await cleanup();
+      setActive(false);
+      throw e instanceof Error ? e : new Error("Couldn't start live voice");
+    }
+  }, [cleanup]);
+
+  /** end the talk → the chat it was saved in (null when nothing was said) */
+  const stop = useCallback(async (): Promise<string | null> => {
+    const id = convo.current;
+    const kept = await cleanup();
+    setActive(false);
+    setNote("");
+    return kept ? id : null;
+  }, [cleanup]);
+
+  /** 🎤 mute ↔ listen; when the session dropped, this starts a new one */
+  const toggleMic = useCallback(() => {
+    if (!open.current) {
+      void start().catch((e: Error) => setNote(e.message));
+      return;
+    }
+    mutedRef.current = !mutedRef.current;
+    setMuted(mutedRef.current);
+    if (mutedRef.current) player.current?.stop();
+  }, [start]);
+
+  /** tapping Save / Cancel on a card (same server check as in the chat) */
+  const decide = useCallback(async (action: ChatAction, decision: "save" | "cancel") => {
+    const id = convo.current;
+    if (!id) return;
+    setActions((cur) => cur.map((a) => (a.id === action.id ? { ...a, status: decision === "save" ? "saving" : "cancelled" } : a)));
+    try {
+      const r = await decideAction(id, action.id, decision);
+      setActions((cur) => cur.map((a) => (a.id === action.id ? { ...a, status: r.status, resultNoteId: r.noteId } : a)));
+      // tell the AI, so it doesn't ask again
+      session.current?.sendClientContent({
+        turns: [{ role: "user", parts: [{ text: `[I tapped ${decision === "save" ? "Save" : "Cancel"} on the card "${action.title}" — status: ${r.status}.]` }] }],
+        turnComplete: true,
+      });
+    } catch (e) {
+      setActions((cur) => cur.map((a) => (a.id === action.id ? { ...a, status: "pending" } : a)));
+      setNote(e instanceof Error ? e.message : "Couldn't save");
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      void cleanup();
+    },
+    [cleanup],
+  );
+
+  return { active, phase, heard, caption, note, muted, talking, actions, conversationId, start, stop, toggleMic, decide, supported: liveSupported() };
+}
+
+export function liveSupported() {
+  return typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof AudioWorkletNode !== "undefined" && typeof WebSocket !== "undefined";
+}

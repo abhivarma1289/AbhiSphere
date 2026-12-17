@@ -61,6 +61,8 @@ import DictationBar from "../../../components/DictationBar";
 import { useDictation } from "../../voice/useDictation";
 import { APP_NAME } from "../../../config/brand";
 import { firstNameOf } from "../../../lib/userName";
+import { useLiveVoice } from "../../voice/live/useLiveVoice";
+import { useVoicePrefs } from "../../voice/voice-prefs";
 
 /** Messages, header and composer share one centred column → their edges line up. */
 const COLUMN = 800;
@@ -363,7 +365,26 @@ export default function ChatPage() {
     mouth.finish(offer ? `${answer} Want me to search outside your notes? Say yes.` : answer);
   }
 
+  // 🎙️ live voice (Wave 6): talk naturally, interrupt any time — falls back to the classic voice mode
+  const live = useLiveVoice();
+  const [voicePrefs] = useVoicePrefs();
   function startVoiceMode() {
+    if (live.supported) {
+      void live.start(useNotes).catch((e: Error) => {
+        setError(`Live voice isn't available right now (${e.message}) — using the classic voice mode.`);
+        startClassicVoice();
+      });
+      return;
+    }
+    startClassicVoice();
+  }
+  async function endLive() {
+    const id = await live.stop();
+    await refreshList();
+    if (id) void openConversation(id); // what you said + the cards, in the chat
+  }
+
+  function startClassicVoice() {
     if (!voice.supported) {
       setError("Voice mode needs a microphone (Chrome on Android, or Safari).");
       return;
@@ -998,6 +1019,38 @@ export default function ChatPage() {
         onMic={onMic}
         onExit={exitVoiceMode}
       />
+
+      {/* 🎙️ live voice — same sphere, real-time */}
+      <VoiceScreen
+        open={live.active}
+        live
+        name={voicePrefs.assistantName || APP_NAME}
+        phase={live.phase}
+        heard={live.heard}
+        talking={live.talking}
+        aiCaption={live.caption}
+        note={live.note || (live.muted ? "Muted — tap the mic to talk" : "")}
+        useNotes={useNotes}
+        onOrb={live.toggleMic}
+        onMic={live.toggleMic}
+        onExit={() => void endLive()}
+      >
+        {live.actions.length > 0 && (
+          <Box sx={{ position: "relative", px: 2, pb: 1.5, maxHeight: "34dvh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 1, "& > *": { bgcolor: "background.paper", color: "text.primary", borderRadius: 3 } }}>
+            {live.actions.slice(-3).map((a) => (
+              <ActionCard
+                key={a.id}
+                action={a}
+                onDecide={(d) => void live.decide(a, d)}
+                onOpen={(noteId) => {
+                  void endLive();
+                  navigate(a.kind === "add_expense" ? "/dashboard/expenses" : a.kind === "add_debt" ? "/dashboard/expenses/debts" : `/dashboard/notes/${noteId}`);
+                }}
+              />
+            ))}
+          </Box>
+        )}
+      </VoiceScreen>
 
       <Dialog open={toDelete !== null} onClose={() => setToDelete(null)}>
         <DialogTitle>{toDelete === "all" ? "Delete all chats?" : "Delete chat?"}</DialogTitle>
