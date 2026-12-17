@@ -183,7 +183,9 @@ export class CallsService {
       this.logger.log(`call placed (${kind})`); // never the number or the text
       return { called: true };
     }
-    this.logger.warn(`call failed (twilio ${r.code ?? '?'})`);
+    this.logger.warn(
+      `call failed (twilio ${r.code ?? '?'}): ${r.message.replace(/\+?\d[\d\s-]{5,}\d/g, '•••').slice(0, 200)}`,
+    ); // numbers hidden
     return { called: false, reason: `Twilio: ${r.message}` };
   }
 

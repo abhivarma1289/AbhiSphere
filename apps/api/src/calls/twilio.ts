@@ -31,7 +31,6 @@ export async function placeCall(
         From: cfg.from,
         Url: url,
         Method: 'POST',
-        Timeout: '30', // ring for 30 s
       }),
     },
   );
