@@ -19,6 +19,8 @@ export class AuthModule {
         { path: 'reminders/action', method: RequestMethod.POST },
         { path: 'sync/alerts', method: RequestMethod.POST }, // 🔄 Gmail script: its own sync key
         { path: 'sync/sms', method: RequestMethod.POST }, // 📱 MacroDroid: its own sync key
+        { path: 'calls/twilio/voice', method: RequestMethod.POST }, // 📞 Twilio: its signature + our token
+        { path: 'calls/twilio/gather', method: RequestMethod.POST },
       )
       .forRoutes('*');
   }

@@ -20,6 +20,7 @@ import {
 } from './next-remind';
 import { VaultDocument } from '../vault/schemas/vault-document.schema';
 import { signAction, verifyAction } from './action-token';
+import { CallsService, type CallKind } from '../calls/calls.service';
 
 const STALE_MS = 30 * 60_000; // a reminder missed by > 30 min (server was down) is skipped, not sent late
 const BATCH = 200;
@@ -56,6 +57,7 @@ export class RemindersService implements OnModuleInit {
     private readonly notesService: NotesService,
     private readonly debtsService: DebtsService,
     private readonly push: PushService,
+    private readonly calls: CallsService,
   ) {
     this.secret = config.get<string>('VAPID_PRIVATE_KEY') ?? '';
   }
@@ -193,6 +195,7 @@ export class RemindersService implements OnModuleInit {
           : undefined,
         snoozeLabel: 'Snooze 1 h',
       });
+      this.phone(n.userId, 'task', String(n._id));
     }
     return { due: due.length, sent, skipped };
   }
@@ -256,6 +259,7 @@ export class RemindersService implements OnModuleInit {
           : undefined,
         snoozeLabel: 'Remind tomorrow',
       });
+      this.phone(d.userId, 'debt', String(d._id));
     }
     return { due: due.length, sent, skipped };
   }
@@ -299,6 +303,7 @@ export class RemindersService implements OnModuleInit {
           title: `${d.title} ${days <= 0 ? 'expires today' : `expires in ${days} days`}`,
         },
       });
+      this.phone(d.userId, 'vault', String(d._id));
     }
     return { due: due.length, sent, skipped };
   }
@@ -359,38 +364,42 @@ export class RemindersService implements OnModuleInit {
   }
 
   /** 😴 "remind me again in 30 minutes" — said during a reminder call */
-  async snooze(
-    userId: string,
-    kind: 'task' | 'debt' | 'vault',
-    id: string,
-    minutes: number,
-  ) {
-    if (!Types.ObjectId.isValid(id)) throw new NotFoundException('Not found');
-    const min = Math.max(5, Math.min(7 * 24 * 60, Math.round(minutes || 60)));
-    const until = new Date(Date.now() + min * 60_000);
-    const r =
-      kind === 'task'
-        ? await this.notes.updateOne(
-            { _id: id, userId, 'todo.done': false },
-            { $set: { 'todo.snoozeUntil': until, 'todo.nextRemindAt': until } },
-          )
-        : kind === 'debt'
-          ? await this.debts.updateOne(
-              { _id: id, userId, settledAt: { $exists: false } },
-              { $set: { snoozeUntil: until, nextRemindAt: until } },
-            )
-          : await this.vault.updateOne(
-              { _id: id, userId },
-              { $set: { nextRemindAt: until } },
-            );
-    if (!r.matchedCount) throw new NotFoundException('Not found');
-    return { snoozedUntil: istTime(until), minutes: min };
+  async snooze(userId: string, kind: CallKind, id: string, minutes: number) {
+    const r = await this.calls.snooze(userId, kind, id, minutes);
+    return { snoozedUntil: istTime(r.until), minutes: r.minutes };
+  }
+
+  /** 📞 a real phone call too (if you switched it on for this kind) — never blocks the reminders */
+  private phone(userId: string, kind: CallKind, id: string) {
+    void this.calls
+      .ring(userId, kind, id)
+      .then((r) => {
+        const quiet =
+          !r.reason ||
+          r.reason === 'off for this kind' ||
+          r.reason.startsWith('Phone calls are not');
+        if (!r.called && !quiet)
+          this.logger.log(`no call: ${r.reason!.slice(0, 60)}`);
+      })
+      .catch(() => this.logger.warn('call error'));
+  }
+
+  /** "Call me now" from the profile — rings about your next open task */
+  async testPhoneCall(userId: string) {
+    const n = await this.notes
+      .findOne({ userId, todo: { $exists: true }, 'todo.done': false })
+      .sort({ 'todo.dueAt': 1, updatedAt: -1 })
+      .select('_id')
+      .lean();
+    if (!n) return { called: false, reason: 'Add an open task first.' };
+    return this.calls.ring(userId, 'task', String(n._id), { test: true });
   }
 
   /** a button on the notification: Done → tick off / settle · Snooze → 1 h (task) or 1 day (loan) */
   async action(token: string, action: 'done' | 'snooze') {
     const c = verifyAction(token, this.secret);
     if (!c) throw new UnauthorizedException('This reminder link has expired.');
+    if (c.k === 'vault') return { ok: true }; // (vault tokens are only used by reminder calls)
     if (c.k === 'task') {
       if (action === 'done')
         await this.notesService.update(c.u, c.id, { todo: { done: true } });

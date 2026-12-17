@@ -18,6 +18,11 @@ if gcloud secrets describe vapid-private-key --project "$PROJECT" >/dev/null 2>&
   EXTRA_ENV=";VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY};VAPID_SUBJECT=https://abhisphere-1289.web.app"
   EXTRA_SECRETS=",VAPID_PRIVATE_KEY=vapid-private-key:latest,CRON_SECRET=cron-secret:latest"
 fi
+# 📞 phone-call reminders — only once ./scripts/setup-twilio.sh has stored the Twilio keys
+if gcloud secrets describe twilio-auth-token --project "$PROJECT" >/dev/null 2>&1; then
+  EXTRA_ENV="${EXTRA_ENV};PUBLIC_API_URL=https://auraorbit-api-erhhtixlia-el.a.run.app"
+  EXTRA_SECRETS="${EXTRA_SECRETS},TWILIO_ACCOUNT_SID=twilio-account-sid:latest,TWILIO_AUTH_TOKEN=twilio-auth-token:latest,TWILIO_FROM=twilio-from:latest"
+fi
 # 🗂️ Wave 7 vault — only once ./scripts/setup-vault.sh has created the master key
 if gcloud secrets describe vault-master-key --project "$PROJECT" >/dev/null 2>&1; then
   EXTRA_SECRETS="${EXTRA_SECRETS},VAULT_MASTER_KEY=vault-master-key:latest"

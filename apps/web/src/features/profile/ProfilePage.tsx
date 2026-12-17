@@ -23,6 +23,7 @@ import { getAuth, signOut, updateProfile } from "firebase/auth";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { useAppTheme } from "../../theme/ThemeProvider";
 import NotificationsCard from "../notifications/NotificationsCard";
+import PhoneCallsCard from "../notifications/PhoneCallsCard";
 import AppLockSettings from "../applock/AppLockSettings";
 import type { ThemePreference } from "../../theme/ThemeProvider";
 import { ACCENTS, type Accent } from "../../theme/themes";
@@ -192,6 +193,11 @@ export default function ProfilePage() {
       {/* 🔔 reminders as phone notifications (Wave 5) */}
       <Section title="Notifications">
         <NotificationsCard />
+      </Section>
+
+      {/* 📞 real phone calls to your mobile (Twilio) */}
+      <Section title="Phone-call reminders">
+        <PhoneCallsCard />
       </Section>
 
       {/* animations — one switch for every transition in the app */}

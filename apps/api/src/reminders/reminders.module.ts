@@ -15,6 +15,12 @@ import {
 import { PushService } from './push.service';
 import { RemindersService } from './reminders.service';
 import { RemindersController } from './reminders.controller';
+import { CallsService } from '../calls/calls.service';
+import { CallsController } from '../calls/calls.controller';
+import {
+  CallSettings,
+  CallSettingsSchema,
+} from '../calls/schemas/call-settings.schema';
 
 @Module({
   imports: [
@@ -23,12 +29,13 @@ import { RemindersController } from './reminders.controller';
       { name: Debt.name, schema: DebtSchema },
       { name: VaultDocument.name, schema: VaultDocumentSchema },
       { name: PushSubscription.name, schema: PushSubscriptionSchema },
+      { name: CallSettings.name, schema: CallSettingsSchema }, // 📞 phone-call reminders
     ]),
     NotesModule, // "Done" on a task notification
     DebtsModule, // "Done" on a loan notification
   ],
-  controllers: [RemindersController],
-  providers: [PushService, RemindersService],
+  controllers: [RemindersController, CallsController],
+  providers: [PushService, RemindersService, CallsService],
   exports: [RemindersService], // 📞 reminder calls (live voice)
 })
 export class RemindersModule {}

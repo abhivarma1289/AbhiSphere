@@ -6,7 +6,7 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
  */
 export interface ActionClaims {
   u: string; // user id
-  k: 'task' | 'debt';
+  k: 'task' | 'debt' | 'vault';
   id: string;
   exp: number; // ms
 }
