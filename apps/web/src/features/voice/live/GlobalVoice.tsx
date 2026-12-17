@@ -72,6 +72,12 @@ export default function GlobalVoice() {
             : "Connecting…"
           : live.note || (live.muted ? "Muted — tap the mic to talk" : "");
   const pending = live.actions.filter((a) => a.status !== "cancelled").slice(-1);
+  // 🛟 live voice not available (Google's free live limit, connection…) → one tap to the standard voice mode
+  const limited = /free voice limit|quota/i.test(live.note);
+  async function useStandard() {
+    await live.stop();
+    navigate("/dashboard/chat?voice=standard");
+  }
 
   return (
     <>
@@ -109,6 +115,17 @@ export default function GlobalVoice() {
               "@keyframes gvIn": { from: { opacity: 0, transform: "translateY(40px) scale(.96)" }, to: { opacity: 1, transform: "none" } },
             }}
           >
+            {limited && (
+              <Button
+                fullWidth
+                variant="contained"
+                disableElevation
+                onClick={() => void useStandard()}
+                sx={{ mb: 1, borderRadius: 5, textTransform: "none", bgcolor: "#fff", color: "#111", "&:hover": { bgcolor: "#eee" } }}
+              >
+                🎙️ Use standard voice instead
+              </Button>
+            )}
             {pending.map((a) => (
               <Box key={a.id} sx={{ mb: 1, borderRadius: 3, overflow: "hidden", bgcolor: "background.paper", boxShadow: 6 }}>
                 <ActionCard action={a} onDecide={(d) => void live.decide(a, d)} onOpen={() => void end()} />
@@ -184,9 +201,19 @@ export default function GlobalVoice() {
           setSaved(null);
           setError("");
         }}
-        message={error ? `Couldn't start voice: ${error}` : "Saved in Chats"}
+        message={error ? `Live voice isn't available: ${error}` : "Saved in Chats"}
         action={
-          saved ? (
+          error ? (
+            <Button
+              size="small"
+              onClick={() => {
+                setError("");
+                navigate("/dashboard/chat?voice=standard");
+              }}
+            >
+              Standard voice
+            </Button>
+          ) : saved ? (
             <Button
               size="small"
               onClick={() => {

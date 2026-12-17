@@ -468,7 +468,8 @@ export default function ChatPage() {
     if (chatId && /^[a-f0-9]{24}$/.test(chatId)) void openConversation(chatId);
     if (ask) setInput(ask.slice(0, 2000));
     // 👂 from the wake word: give the wake listener a moment to let go of the mic, then Aura greets you
-    if (voice && params.get("wake")) window.setTimeout(() => startVoiceMode(), 450);
+    if (voice === "standard") startClassicVoice(); // live voice unavailable (e.g. Google's free limit) → the standard voice mode
+    else if (voice && params.get("wake")) window.setTimeout(() => startVoiceMode(), 450);
     else if (voice) startVoiceMode(params.get("say") ?? undefined);
     else if (dictate && dictation.supported) dictation.start();
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
